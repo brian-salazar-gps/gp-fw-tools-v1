@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>GuidePoint Security — Firewall Assessment Tool</title>
+  <link rel="icon" type="image/x-icon" href="/static/favicon/firewall.ico">
+  <link rel="apple-touch-icon" href="/static/favicon/firewall_180.png">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --navy:   #1F3864;
+      --blue:   #2E5FA3;
+      --green:  #052e00;
+      --red:    #882c2c;
+      --grey:   #f0f4f8;
+      --shadow: 0 2px 8px rgba(0,0,0,.12);
+      --radius: 8px;
+      --font:   -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    body { font-family: var(--font); background: var(--grey); color: #1a202c; min-height: 100vh; }
+
+    header {
+      background: var(--navy); color: white;
+      padding: 14px 32px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.3);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    header h1 { font-size: 1.25rem; font-weight: 700; letter-spacing: .02em; }
+    header span { font-size: .8rem; opacity: .65; }
+
+    main { max-width: 960px; margin: 0 auto; padding: 24px 16px 60px; }
+    .card {
+      background: white; border-radius: var(--radius);
+      box-shadow: var(--shadow); padding: 22px; margin-bottom: 20px;
+    }
+    .card h2 { font-size: 1rem; color: var(--navy); margin-bottom: 12px; }
+
+    .drop-zone {
+      border: 2px dashed var(--blue); border-radius: var(--radius);
+      padding: 44px 24px; text-align: center; cursor: pointer;
+      background: #EEF2F8; transition: background .2s, border-color .2s;
+    }
+    .drop-zone:hover, .drop-zone.over { background: #dce6f5; border-color: var(--navy); }
+    .drop-zone .icon { font-size: 2rem; margin-bottom: 8px; }
+    .drop-zone p { color: #555; font-size: .95rem; }
+    .drop-zone .hint { font-size: .78rem; color: #999; margin-top: 4px; }
+    input[type="file"] { display: none; }
+
+    .vendor-tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+    .vendor-tab-btn {
+      padding: 8px 18px; border-radius: 20px; cursor: pointer;
+      border: 2px solid #ddd; background: white;
+      font-size: .88rem; font-weight: 600; transition: all .15s;
+    }
+    .vendor-tab-btn:hover { border-color: var(--navy); }
+    .vendor-tab-btn.active { background: var(--navy); color: white; border-color: var(--navy); }
+
+    .zone-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px,1fr)); gap: .4rem; margin-bottom: 12px; }
+    .zone-pill {
+      padding: .45rem .7rem; border-radius: var(--radius); text-align: center;
+      font-size: .83rem; cursor: pointer; background: #c6f5c6;
+      transition: background .15s, color .15s; box-shadow: var(--shadow);
+    }
+    .zone-pill.selected { background: var(--red); color: white; }
+    .zone-pill:hover { opacity: .8; }
+
+    .checks-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; margin-bottom: 12px; }
+    @media (max-width:560px) { .checks-grid { grid-template-columns: 1fr; } }
+    .check-item {
+      display: flex; align-items: stretch; background: white;
+      border-radius: var(--radius); box-shadow: var(--shadow);
+      overflow: hidden; cursor: pointer; min-height: 3rem;
+    }
+    .check-dot { width: 11px; flex-shrink: 0; background: green; transition: background .15s; }
+    .check-dot.off { background: var(--red); }
+    .check-label { padding: .35rem .55rem; font-size: .78rem; display: flex; align-items: center; line-height: 1.3; }
+
+    .btn-row { display: grid; grid-template-columns: 2fr 1fr; gap: .75rem; margin-top: 4px; }
+    .btn {
+      padding: .8rem 1rem; border: none; border-radius: var(--radius);
+      font-family: var(--font); font-size: .92rem; cursor: pointer;
+      box-shadow: var(--shadow); transition: opacity .15s; font-weight: 600;
+    }
+    .btn:hover { opacity: .88; }
+    .btn:disabled { opacity: .4; cursor: not-allowed; }
+    .btn-green   { background: var(--green); color: white; }
+    .btn-danger  { background: #882c2c91; color: white; }
+    .btn-danger:hover { background: var(--red); opacity: 1; }
+
+    .spinner {
+      display: none; width: 22px; height: 22px;
+      border: 3px solid #ccc; border-top-color: var(--navy);
+      border-radius: 50%; animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loader-wrap { display: none; flex-direction: column; align-items: center; padding: 3rem 0; }
+    .loader-wrap.visible { display: flex; }
+    .loader-wrap p { margin-top: 1rem; color: #556; font-size: .9rem; }
+    a.back-link { color: #aab4c4; font-size: .78rem; text-decoration: none; }
+    a.back-link:hover { color: white; text-decoration: underline; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>📊 Firewall Assessment Tool</h1>
+    <span>Palo Alto · Fortinet · Cisco ASA — automated findings workbook</span>
+  </div>
+  <a class="back-link" href="http://localhost:7000/">&larr; GuidePoint Tools Portal</a>
+</header>
+
+<main>
+
+  <div class="card" style="padding-bottom:14px">
+    <h2>Mode</h2>
+    <p style="font-size:.83rem;color:#555;margin-bottom:10px;">Assess a single config, or drop a whole folder of configs to generate one workbook per firewall.</p>
+    <div class="vendor-tabs">
+      <button class="vendor-tab-btn active" id="asm-mode-single" onclick="asmSwitchMode('single')">Single Config</button>
+      <button class="vendor-tab-btn"        id="asm-mode-batch"  onclick="asmSwitchMode('batch')">Batch (Folder)</button>
+    </div>
+  </div>
+
+  <div class="card" id="asm-vendor-card" style="padding-bottom:14px">
+    <h2>Select Firewall Vendor</h2>
+    <p style="font-size:.83rem;color:#555;margin-bottom:10px;">Use <strong>Auto-Detect</strong> to let the tool identify the vendor, or pick manually.</p>
+    <div class="vendor-tabs">
+      <button class="vendor-tab-btn active" id="asm-tab-auto"     onclick="asmSwitchVendor('auto')">Auto-Detect</button>
+      <button class="vendor-tab-btn"        id="asm-tab-palo"     onclick="asmSwitchVendor('palo')">Palo Alto</button>
+      <button class="vendor-tab-btn"        id="asm-tab-fortinet" onclick="asmSwitchVendor('fortinet')">Fortinet</button>
+      <button class="vendor-tab-btn"        id="asm-tab-asa"      onclick="asmSwitchVendor('asa')">Cisco ASA</button>
+    </div>
+  </div>
+
+  <div id="asm-upload-view">
+    <div class="card">
+      <h2 id="asm-upload-title">Auto-Detect — Drop Config</h2>
+      <p id="asm-upload-hint" style="font-size:.85rem;color:#555;margin-bottom:14px;">Drop any firewall config and the vendor will be identified automatically.</p>
+      <div class="drop-zone" id="asm-drop" onclick="document.getElementById('asm-file').click()"
+           ondragover="onDragOver(event,'asm-drop')" ondragleave="onDragLeave(event,'asm-drop')" ondrop="onDrop(event)">
+        <div class="icon">📄</div>
+        <p id="asm-drop-label">Drag &amp; Drop Config Here</p>
+        <p class="hint" id="asm-drop-hint">Palo Alto (.xml) &nbsp;|&nbsp; Fortinet (.txt) &nbsp;|&nbsp; Cisco ASA (.txt)</p>
+      </div>
+      <input type="file" id="asm-file" accept=".xml,.txt,.conf,.cfg"/>
+      <div class="loader-wrap" id="asm-parse-loader">
+        <div class="spinner" style="display:block;width:40px;height:40px;border-width:4px"></div>
+        <p id="asm-parse-msg">Detecting vendor and validating configuration…</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="asm-batch-view" style="display:none">
+    <div class="card">
+      <h2>Drop a Folder of Configs</h2>
+      <p style="font-size:.85rem;color:#555;margin-bottom:14px;">
+        Drag an entire folder (e.g. an exported Panorama configs directory) — every Palo/Fortinet/ASA
+        config inside will be detected and assessed automatically. There is no per-file zone review in
+        batch mode: WAN/untrusted zones are auto-detected by name
+        (matches containing "untrust", "outside", "wan", "internet", "external", "extranet", or "public").
+        Files that fail to parse are skipped and listed in the batch summary rather than stopping the run.
+      </p>
+      <div class="drop-zone" id="asm-batch-drop" onclick="document.getElementById('asm-batch-file').click()"
+           ondragover="onDragOver(event,'asm-batch-drop')" ondragleave="onDragLeave(event,'asm-batch-drop')" ondrop="onBatchDrop(event)">
+        <div class="icon">🗂️</div>
+        <p id="asm-batch-drop-label">Drag &amp; Drop a Folder (or Multiple Files) Here</p>
+        <p class="hint">Mixed vendors OK — each file is detected independently</p>
+      </div>
+      <input type="file" id="asm-batch-file" webkitdirectory directory multiple style="display:none"/>
+      <div id="asm-batch-filelist" style="margin-top:14px;font-size:.82rem;color:#444;display:none">
+        <div id="asm-batch-summary" style="margin-bottom:8px;font-weight:600;"></div>
+        <div id="asm-batch-items" style="max-height:220px;overflow-y:auto;border:1px solid #e1e5ea;border-radius:6px;padding:8px;"></div>
+      </div>
+      <div class="loader-wrap" id="asm-batch-loader">
+        <div class="spinner" style="display:block;width:40px;height:40px;border-width:4px"></div>
+        <p id="asm-batch-loader-msg">Running batch assessment… this can take a while for large folders.</p>
+      </div>
+      <div class="btn-row" id="asm-batch-btn-row" style="display:none;margin-top:14px;">
+        <button class="btn btn-green"  onclick="asmBatchRun()">📊 Run Batch Assessment</button>
+        <button class="btn btn-danger" onclick="asmBatchReset()">Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="asm-review-view" style="display:none">
+    <div class="card" id="asm-zones-card">
+      <h2>WAN / Untrusted Zone Selection</h2>
+      <p style="font-size:.83rem;color:#555;margin-bottom:10px;">Click to mark zones/interfaces as untrusted (turns red). Required for certain checks.</p>
+      <div class="zone-grid" id="asm-zones-grid"></div>
+    </div>
+
+    <div class="card">
+      <h2>Included Checks <span style="font-weight:400;font-size:.78rem;color:#778">— click to exclude</span></h2>
+      <div id="asm-checks-container"></div>
+    </div>
+
+    <div class="loader-wrap" id="asm-gen-loader">
+      <div class="spinner" style="display:block;width:40px;height:40px;border-width:4px"></div>
+      <p>Generating assessment workbook…</p>
+    </div>
+
+    <div class="btn-row" id="asm-btn-row">
+      <button class="btn btn-green"  onclick="asmGenerate()">📊 Create Workbook</button>
+      <button class="btn btn-danger" onclick="asmReset()">Reset</button>
+    </div>
+  </div>
+
+</main>
+
+<script>
+function onDragOver(e, id)  { e.preventDefault(); document.getElementById(id).classList.add('over'); }
+function onDragLeave(e, id) { document.getElementById(id).classList.remove('over'); }
+function onDrop(e) {
+  e.preventDefault();
+  document.getElementById('asm-drop').classList.remove('over');
+
+  // Guard against directory drops on the single-file zone — a bare
+  // dataTransfer.files[0] for a folder is either absent or unreadable as
+  // text, which used to hang forever waiting on a FileReader 'load' event
+  // that never fires. Detect it up front and tell the user to use Batch Mode.
+  const items = e.dataTransfer.items;
+  if (items && items.length > 0 && typeof items[0].webkitGetAsEntry === 'function') {
+    const entry = items[0].webkitGetAsEntry();
+    if (entry && entry.isDirectory) {
+      alert('That looks like a folder. Switch to "Batch (Folder)" mode above to assess multiple configs at once.');
+      return;
+    }
+  }
+
+  const file = e.dataTransfer.files && e.dataTransfer.files[0];
+  if (!file) {
+    alert('No readable file was dropped. If you dropped a folder, switch to "Batch (Folder)" mode above.');
+    return;
+  }
+  asmSetFile(file);
+}
+
+const asmState = {
+  palo:     { file: null, filename: null, zones: [], untrusted: [], excludedChecks: [] },
+  fortinet: { file: null, filename: null, zones: [], untrusted: [], excludedChecks: [] },
+  asa:      { file: null, filename: null, zones: [], untrusted: [], excludedChecks: [] },
+};
+let asmVendor = 'auto'; // tracks selected tab; 'auto' = let tool detect
+
+const asmHints = {
+  auto:     { title: 'Auto-Detect — Drop Config',  hint: 'Drop any firewall config and the vendor will be identified automatically.', dropHint: 'Palo Alto (.xml) | Fortinet (.txt) | Cisco ASA (.txt)' },
+  palo:     { title: 'Palo Alto — Drop Config',    hint: 'Drop the PAN-OS or Panorama running-config XML file below.',               dropHint: 'Palo Alto: .xml file' },
+  fortinet: { title: 'Fortinet — Drop Config',     hint: 'Drop the FortiOS config .txt file below.',                                 dropHint: 'Fortinet: .txt file' },
+  asa:      { title: 'Cisco ASA — Drop Config',    hint: 'Drop the ASA show running-config or show tech-support .txt file below.',   dropHint: 'Cisco ASA: .txt file' },
+};
+
+// Client-side vendor sniff — mirrors sanitizer.py detect_vendor()
+function asmSniffVendor(text) {
+  const head = text.slice(0, 8000);
+  if (head.trimStart().startsWith('<') || head.includes('<config') || head.includes('<devices>')) return 'palo';
+  if (head.includes('config system global') || head.includes('config firewall policy') ||
+      head.includes('config vdom') || head.includes('#config-version=')) return 'fortinet';
+  const asaMarkers = ['ASA Version', 'PIX Version', 'Cisco Adaptive Security Appliance',
+                      'Cisco Firepower', 'access-list', 'nameif'];
+  if (asaMarkers.some(m => head.includes(m))) return 'asa';
+  const sample = text.slice(0, 20000);
+  if (asaMarkers.some(m => sample.includes(m))) return 'asa';
+  if (sample.includes('config system global') || sample.includes('config vdom')) return 'fortinet';
+  return null; // unknown
+}
+
+function asmSwitchVendor(v) {
+  asmVendor = v;
+  ['auto','palo','fortinet','asa'].forEach(id => {
+    document.getElementById('asm-tab-' + id).classList.toggle('active', id === v);
+  });
+  const h = asmHints[v];
+  document.getElementById('asm-upload-title').textContent  = h.title;
+  document.getElementById('asm-upload-hint').textContent   = h.hint;
+  document.getElementById('asm-drop-hint').textContent     = h.dropHint;
+  document.getElementById('asm-parse-msg').textContent     =
+    v === 'auto' ? 'Detecting vendor and validating configuration…' : 'Validating configuration…';
+
+  const resolved = v === 'auto' ? null : v;
+  if (resolved && asmState[resolved].file) {
+    asmVendor = resolved;
+    showReviewView();
+  } else {
+    showUploadView();
+  }
+}
+
+document.getElementById('asm-file').addEventListener('change', e => { if (e.target.files[0]) asmSetFile(e.target.files[0]); });
+
+function asmSetFile(file) {
+  document.getElementById('asm-parse-loader').classList.add('visible');
+  document.getElementById('asm-drop').style.display = 'none';
+
+  if (asmVendor === 'auto') {
+    const reader = new FileReader();
+    reader.onload = e => {
+      const detected = asmSniffVendor(e.target.result);
+      if (!detected) {
+        document.getElementById('asm-parse-loader').classList.remove('visible');
+        document.getElementById('asm-drop').style.display = '';
+        alert('Could not detect vendor from file. Please select the vendor manually using the tabs above.');
+        return;
+      }
+      asmVendor = detected;
+      ['auto','palo','fortinet','asa'].forEach(id => {
+        document.getElementById('asm-tab-' + id).classList.toggle('active', id === detected);
+      });
+      document.getElementById('asm-parse-msg').textContent =
+        `Detected: ${({palo:'Palo Alto',fortinet:'Fortinet',asa:'Cisco ASA'})[detected]} — validating…`;
+      asmValidate(file, detected);
+    };
+    // Previously there was no onerror handler here, so an unreadable drop
+    // (e.g. a directory that slipped past onDrop's guard, or a locked/
+    // permission-denied file) left the spinner running forever with no
+    // network request ever made and no visible error.
+    reader.onerror = () => {
+      document.getElementById('asm-parse-loader').classList.remove('visible');
+      document.getElementById('asm-drop').style.display = '';
+      alert('Could not read that file (' + (reader.error ? reader.error.name : 'unknown error') + '). ' +
+            'If you meant to drop a folder, use "Batch (Folder)" mode above instead.');
+    };
+    reader.readAsText(file.slice(0, 20480), 'utf-8');
+  } else {
+    asmValidate(file, asmVendor);
+  }
+}
+
+async function asmValidate(file, vendor) {
+  try {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    const res  = await fetch(`/api/v1/${vendor}/validate`, { method: 'POST', body: form });
+    if (!res.ok) { alert('API error: ' + res.status); asmResetView(); return; }
+    const data = await res.json();
+    if (!data.validated) { alert(data.msg); asmResetView(); return; }
+
+    asmVendor = vendor;
+    asmState[vendor].file          = file;
+    asmState[vendor].filename      = file.name;
+    asmState[vendor].untrusted     = [];
+    asmState[vendor].excludedChecks = [];
+
+    const zones = data.zones || data.interfaces || [];
+    asmState[vendor].zones = zones;
+
+    const findingRes  = await fetch(`/api/v1/${vendor}/finding-data`);
+    const findingData = await findingRes.json();
+
+    document.getElementById('asm-parse-loader').classList.remove('visible');
+    buildReviewView(zones, findingData, data);
+    showReviewView();
+  } catch(e) {
+    alert('Validation failed: ' + e.message);
+    asmResetView();
+  }
+}
+
+function buildReviewView(zones, findingData, validateData) {
+  const vendor = asmVendor;
+  const grid = document.getElementById('asm-zones-grid');
+  grid.innerHTML = '';
+  const prevInfo = grid.parentNode.querySelector('.asm-panorama-info');
+  if (prevInfo) prevInfo.remove();
+
+  (zones || []).forEach(z => {
+    const pill = Object.assign(document.createElement('div'), { className: 'zone-pill', textContent: z });
+    pill.onclick = () => {
+      const idx = asmState[vendor].untrusted.indexOf(z);
+      if (idx === -1) { asmState[vendor].untrusted.push(z); pill.classList.add('selected'); }
+      else            { asmState[vendor].untrusted.splice(idx,1); pill.classList.remove('selected'); }
+    };
+    grid.appendChild(pill);
+  });
+  document.getElementById('asm-zones-card').style.display = (!zones || zones.length === 0) ? 'none' : '';
+
+  if (vendor === 'palo' && validateData.is_panorama) {
+    const info = Object.assign(document.createElement('p'), {
+      className: 'asm-panorama-info',
+      textContent: `Panorama config detected — Device Groups: ${(validateData.device_groups||[]).join(', ')||'none'}`,
+    });
+    info.style.cssText = 'font-size:.82rem;color:#446;margin-bottom:8px;';
+    grid.parentNode.insertBefore(info, grid);
+  }
+
+  const container = document.getElementById('asm-checks-container');
+  container.innerHTML = '';
+  Object.keys(findingData).forEach(cat => {
+    const h = Object.assign(document.createElement('h3'), {
+      textContent: cat.charAt(0).toUpperCase() + cat.slice(1).toLowerCase() + ' Checks',
+    });
+    h.style.cssText = 'font-size:.88rem;margin:0 0 .4rem;color:#444;';
+    container.appendChild(h);
+    const g = Object.assign(document.createElement('div'), { className: 'checks-grid' });
+    Object.keys(findingData[cat]).forEach(id => {
+      const item = document.createElement('div');
+      item.className = 'check-item';
+      const dot = Object.assign(document.createElement('div'), { className: 'check-dot', id: `dot-${vendor}-${id}` });
+      const lbl = Object.assign(document.createElement('div'), { className: 'check-label', textContent: findingData[cat][id].title });
+      item.append(dot, lbl);
+      item.onclick = () => {
+        const ei = asmState[vendor].excludedChecks.indexOf(id);
+        if (ei === -1) { asmState[vendor].excludedChecks.push(id); dot.classList.add('off'); }
+        else           { asmState[vendor].excludedChecks.splice(ei,1); dot.classList.remove('off'); }
+      };
+      g.appendChild(item);
+    });
+    container.appendChild(g);
+    container.appendChild(Object.assign(document.createElement('div'), { style: 'margin-bottom:10px' }));
+  });
+}
+
+async function asmGenerate() {
+  const s = asmState[asmVendor];
+  if (!s.file) return;
+  document.getElementById('asm-gen-loader').classList.add('visible');
+  document.getElementById('asm-btn-row').style.display = 'none';
+  try {
+    const form = new FormData();
+    form.append('file', s.file, s.filename);
+    form.append('untrusted_criteria', JSON.stringify(s.untrusted));
+    form.append('excluded_checks',    JSON.stringify(s.excludedChecks));
+    const res = await fetch(`/api/v1/${asmVendor}/generate-workbook`, { method: 'POST', body: form });
+    if (!res.ok) { alert('Error generating workbook: ' + res.status); return; }
+    const blob = await res.blob();
+    const a = Object.assign(document.createElement('a'), {
+      href: URL.createObjectURL(blob),
+      download: s.filename.replace(/\.[^/.]+$/, '') + '.xlsx'
+    });
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(a.href);
+  } catch(e) { alert('Error: ' + e.message); }
+  finally {
+    document.getElementById('asm-gen-loader').classList.remove('visible');
+    document.getElementById('asm-btn-row').style.display = 'grid';
+  }
+}
+
+function asmReset() {
+  asmState[asmVendor] = { file: null, filename: null, zones: [], untrusted: [], excludedChecks: [] };
+  asmSwitchVendor('auto');
+}
+
+function asmResetView() {
+  document.getElementById('asm-parse-loader').classList.remove('visible');
+  document.getElementById('asm-drop').style.display = '';
+  document.getElementById('asm-drop-label').textContent = 'Drag & Drop Config Here';
+}
+
+function showUploadView() {
+  document.getElementById('asm-upload-view').style.display = '';
+  document.getElementById('asm-review-view').style.display = 'none';
+  asmResetView();
+}
+
+function showReviewView() {
+  document.getElementById('asm-upload-view').style.display = 'none';
+  document.getElementById('asm-review-view').style.display = '';
+  document.getElementById('asm-btn-row').style.display = 'grid';
+  document.getElementById('asm-gen-loader').classList.remove('visible');
+}
+
+// ---------------------------------------------------------------------------
+// Batch mode
+// ---------------------------------------------------------------------------
+
+let asmMode = 'single';
+let asmBatchFiles = []; // File[] — vendor is detected per-file server-side
+
+function asmSwitchMode(mode) {
+  asmMode = mode;
+  document.getElementById('asm-mode-single').classList.toggle('active', mode === 'single');
+  document.getElementById('asm-mode-batch').classList.toggle('active', mode === 'batch');
+  document.getElementById('asm-vendor-card').style.display = mode === 'single' ? '' : 'none';
+  document.getElementById('asm-upload-view').style.display = mode === 'single' ? '' : 'none';
+  document.getElementById('asm-review-view').style.display = 'none';
+  document.getElementById('asm-batch-view').style.display  = mode === 'batch' ? '' : 'none';
+  if (mode === 'single') {
+    asmResetView();
+  }
+}
+
+// Accepts either a real folder drop (webkitGetAsEntry traversal) or a
+// flat multi-file drop/selection. Panorama config export folders are flat,
+// but this also works if someone drops a folder-of-folders.
+async function onBatchDrop(e) {
+  e.preventDefault();
+  document.getElementById('asm-batch-drop').classList.remove('over');
+
+  const items = e.dataTransfer.items;
+  let files = [];
+
+  if (items && items.length > 0 && typeof items[0].webkitGetAsEntry === 'function') {
+    const entries = Array.from(items).map(i => i.webkitGetAsEntry()).filter(Boolean);
+    files = await asmCollectFilesFromEntries(entries);
+  } else {
+    files = Array.from(e.dataTransfer.files || []);
+  }
+
+  if (files.length === 0) {
+    alert('No files found in that drop. If your browser blocked folder access, use the "Drag & Drop" area to click and select a folder instead.');
+    return;
+  }
+  asmBatchSetFiles(files);
+}
+
+function asmCollectFilesFromEntries(entries) {
+  const allFiles = [];
+  function walk(entry) {
+    return new Promise(resolve => {
+      if (entry.isFile) {
+        entry.file(f => { allFiles.push(f); resolve(); }, () => resolve());
+      } else if (entry.isDirectory) {
+        const reader = entry.createReader();
+        const readBatch = () => {
+          reader.readEntries(async subEntries => {
+            if (subEntries.length === 0) { resolve(); return; }
+            await Promise.all(subEntries.map(walk));
+            readBatch(); // directory readers can page results; keep reading until empty
+          }, () => resolve());
+        };
+        readBatch();
+      } else {
+        resolve();
+      }
+    });
+  }
+  return Promise.all(entries.map(walk)).then(() => allFiles);
+}
+
+document.getElementById('asm-batch-file').addEventListener('change', e => {
+  const files = Array.from(e.target.files || []);
+  if (files.length > 0) asmBatchSetFiles(files);
+});
+
+const ASM_BATCH_EXTENSIONS = ['.xml', '.txt', '.conf', '.cfg'];
+
+function asmBatchSetFiles(files) {
+  // Filter out obviously-irrelevant files (.DS_Store, non-config extensions)
+  // so a messy export folder doesn't get flagged as all-failures.
+  const filtered = files.filter(f => {
+    const lower = f.name.toLowerCase();
+    return ASM_BATCH_EXTENSIONS.some(ext => lower.endsWith(ext));
+  });
+
+  if (filtered.length === 0) {
+    alert(`No files with a recognized extension (${ASM_BATCH_EXTENSIONS.join(', ')}) were found in that drop.`);
+    return;
+  }
+
+  asmBatchFiles = filtered;
+  document.getElementById('asm-batch-drop-label').textContent =
+    `✅ ${filtered.length} config file${filtered.length === 1 ? '' : 's'} ready`;
+
+  const listEl = document.getElementById('asm-batch-filelist');
+  const itemsEl = document.getElementById('asm-batch-items');
+  const summaryEl = document.getElementById('asm-batch-summary');
+  const skipped = files.length - filtered.length;
+  summaryEl.textContent = `${filtered.length} file(s) will be assessed` +
+    (skipped > 0 ? ` — ${skipped} file(s) with unrecognized extensions were excluded` : '');
+  itemsEl.innerHTML = filtered.map(f => `<div>${f.webkitRelativePath || f.name}</div>`).join('');
+  listEl.style.display = '';
+
+  document.getElementById('asm-batch-btn-row').style.display = 'grid';
+}
+
+async function asmBatchRun() {
+  if (asmBatchFiles.length === 0) return;
+
+  document.getElementById('asm-batch-loader').classList.add('visible');
+  document.getElementById('asm-batch-btn-row').style.display = 'none';
+  document.getElementById('asm-batch-loader-msg').textContent =
+    `Assessing ${asmBatchFiles.length} config file(s)… this can take a while for large folders.`;
+
+  // Group files by detected vendor (read a small prefix of each — mirrors
+  // asmSniffVendor, used client-side only to route to the right batch
+  // endpoint; the server independently validates each file too).
+  const groups = { palo: [], fortinet: [], asa: [], unknown: [] };
+  for (const file of asmBatchFiles) {
+    const prefix = await asmReadPrefix(file);
+    const detected = prefix === null ? null : asmSniffVendor(prefix);
+    (groups[detected] || groups.unknown).push(file);
+  }
+
+  const unknownCount = groups.unknown.length;
+  const resultBlobs = [];
+  const errors = [];
+
+  for (const vendor of ['palo', 'fortinet', 'asa']) {
+    const vendorFiles = groups[vendor];
+    if (vendorFiles.length === 0) continue;
+    document.getElementById('asm-batch-loader-msg').textContent =
+      `Assessing ${vendorFiles.length} ${({palo:'Palo Alto',fortinet:'Fortinet',asa:'Cisco ASA'})[vendor]} file(s)…`;
+    try {
+      const form = new FormData();
+      vendorFiles.forEach(f => form.append('files', f, f.name));
+      form.append('excluded_checks', JSON.stringify([]));
+      const res = await fetch(`/api/v1/${vendor}/generate-workbook-batch`, { method: 'POST', body: form });
+      if (!res.ok) {
+        errors.push(`${vendor}: batch request failed (HTTP ${res.status})`);
+        continue;
+      }
+      const blob = await res.blob();
+      resultBlobs.push({ vendor, blob });
+    } catch (e) {
+      errors.push(`${vendor}: ${e.message}`);
+    }
+  }
+
+  document.getElementById('asm-batch-loader').classList.remove('visible');
+  document.getElementById('asm-batch-btn-row').style.display = 'grid';
+
+  if (resultBlobs.length === 0) {
+    alert('Batch assessment failed for all files:\n' + errors.join('\n'));
+    return;
+  }
+
+  // Each vendor produces its own zip (contains one .xlsx per firewall of
+  // that vendor, plus a batch_summary.txt). Download each.
+  resultBlobs.forEach(({ vendor, blob }) => {
+    const a = Object.assign(document.createElement('a'), {
+      href: URL.createObjectURL(blob),
+      download: `firewall_assessment_batch_${vendor}.zip`
+    });
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(a.href);
+  });
+
+  let msg = `Done. Downloaded ${resultBlobs.length} zip file(s) (one per vendor detected).`;
+  if (unknownCount > 0) {
+    msg += `\n\n${unknownCount} file(s) could not be identified as Palo Alto, Fortinet, or Cisco ASA and were skipped entirely (not included in any zip).`;
+  }
+  if (errors.length > 0) {
+    msg += `\n\nSome vendor groups failed:\n` + errors.join('\n');
+  }
+  alert(msg);
+}
+
+function asmReadPrefix(file) {
+  return new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = e => resolve(e.target.result);
+    reader.onerror = () => resolve(null); // treat unreadable files as "unknown" rather than hanging
+    reader.readAsText(file.slice(0, 20480), 'utf-8');
+  });
+}
+
+function asmBatchReset() {
+  asmBatchFiles = [];
+  document.getElementById('asm-batch-drop-label').textContent = 'Drag & Drop a Folder (or Multiple Files) Here';
+  document.getElementById('asm-batch-filelist').style.display = 'none';
+  document.getElementById('asm-batch-btn-row').style.display = 'none';
+  document.getElementById('asm-batch-file').value = '';
+}
+</script>
+</body>
+</html>

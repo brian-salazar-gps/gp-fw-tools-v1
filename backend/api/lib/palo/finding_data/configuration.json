@@ -1,0 +1,446 @@
+{
+    "CFG_V01_001": {
+        "title": "Weak Password Complexity Configured",
+        "severity": "low",
+        "summary": "Requiring a minimum password complexity is an important security measure that can help to secure a device by making it more difficult for unauthorized users to guess or brute force passwords. Here are a few ways in which requiring a minimum password complexity can help to improve device security:\n\nStronger passwords: By requiring a minimum level of complexity for passwords, such as a combination of uppercase and lowercase letters, numbers, and symbols, you can help to ensure that users choose stronger passwords that are more difficult to guess or crack. This can make it more difficult for attackers to gain access to the device.\n\nReduced risk of password reuse: If users are required to create more complex passwords, they are less likely to use the same password for multiple accounts or devices. This can reduce the risk of a compromised password being used to gain access to multiple devices or systems.\n\nMitigation of password attacks: Requiring a minimum password complexity can also help to mitigate password attacks such as brute force attacks, where attackers attempt to guess passwords by systematically trying different combinations of characters. By requiring a more complex password, the number of possible combinations increases, making it more difficult for attackers to guess the password.\n\nCompliance requirements: Many compliance regulations, such as PCI DSS and HIPAA, require that organizations implement specific controls to protect sensitive data, including the use of strong passwords. By requiring a minimum level of complexity for passwords, you can help to ensure that you are meeting these requirements.\n\nIn summary, requiring a minimum level of password complexity is an important security best practice that can help to improve device security by ensuring that users choose strong, unique passwords that are difficult to guess or crack. This can reduce the risk of unauthorized access and help to ensure compliance with security regulations.",
+        "recommendation": "GuidePoint Security recommends setting a password complexity policy that adheres to the following guidelines:\n    Password complexity should be enabled.\n    Minimum password length should be equal-to or greater-than 12.\n    Password should include a minimum of 2 upper-case letters.\n    Password should include a minimum of 2 lower-case letters.\n    Password should include a minimum of 2 numbers.\n    Password should include a minimum of 2 special characters.\n    Password should block username inclusion.\n    Password should limit the password history count to be greater than 24.\n    Password should differ from previous password by at least 3 characters."
+    },
+    "CFG_V01_002": {
+        "title": "API Key Lifetime Not Configured",
+        "severity": "medium",
+        "summary": "Configuring API key lifetimes is a good security practice because it helps to reduce the risk of unauthorized access and misuse of API keys. When an API key is generated, it is typically issued with a set expiration time or lifetime. This means that after a certain period of time, the API key will no longer be valid and will need to be regenerated.\n\nHere are a few reasons why it's a good idea to configure API key lifetimes:\n\nReduced risk: By configuring API key lifetimes, you can limit the amount of time that an API key can be used for, which can help to reduce the risk of unauthorized access and misuse. This can be especially important for sensitive or critical APIs that provide access to sensitive data or systems.\n\nBetter control: By configuring API key lifetimes, you can maintain better control over who has access to your APIs and for how long. This can help you to manage access more effectively and reduce the risk of API key misuse or abuse.\n\nCompliance requirements: Many compliance regulations, such as GDPR, require that organizations have specific controls in place to manage access to personal data. By configuring API key lifetimes, you can help to ensure that you are meeting these requirements.\n\nIn terms of best practice lifetime values, it's generally recommended to set API key lifetimes to a relatively short duration, such as 24 hours or less. This can help to reduce the risk of unauthorized access and ensure that API keys are used only when necessary. However, the specific lifetime value may depend on your organization's security and compliance requirements, as well as the sensitivity of the APIs that you are protecting. It's important to carefully consider your organization's needs and risk tolerance when setting API key lifetimes.",
+        "recommendation": "GuidePoint Security recommends enabling and enforcing an API key lifetimes on the firewall.  The range can be anywhere between 1 and 365 days.  The API keys on the firewall and Panorama enable you to authenticate API calls to the XML API and REST API.  Because these keys grant access to the firewall and Panorama, they are critical elements of your security posture."
+    },
+    "CFG_V01_003": {
+        "title": "Admin Lockout Has Not Been Configured",
+        "severity": "low",
+        "summary": "By limiting the number of failed login attempts, the risk of unauthorized system access via user password guessing, otherwise known as brute-forcing, is reduced.  Palo Alto Networks offers two configurations that help in securing against brute-force attacks.  Admin lockout attempts, and admin lockout time.  Both must be configured for the lockout to take affect.\n\nAdmin Lockout Attempts sets the value for the number of failed consecutive attempts before the Admin Lockout Time is enforced.  The Admin Lockout Time helps in disconnecting an administrator for the specified time period before the next login attempt is made to make sure continuous attempts are not made to login into the system.  Multiple failed attempts are generally observed to be malicious.",
+        "recommendation": "GuidePoint Security recommends navigating to Device > Setup > Management and editing the authentication settings. Edit failed attempts between 1 and 3 attempts, and set the lockout time to a value greater than 15 minutes."
+    },
+    "CFG_V01_004": {
+        "title": "Insufficient Idle Timeout Configured",
+        "severity": "medium",
+        "summary": "Admin timeout represents the event occuring when a user does not perform any action during a specified interval.  Having an administrative timeout that is set too long gives an attacker a larger time window to try to steal and use an existing session.\n\nAny authenticated session (Managment, Web, or CLI) will timeout after its timeout interval.  The default is 60 minutes with a maximum configurable value of 1440 minutes.  A device configured with 0 minutes will never timeout.",
+        "recommendation": "GuidePoint Security recommends navigating to (Device > Setup > Management > Authentication Settings) and configuring an Idle Timeout of no more than 10 minutes."
+    },
+    "CFG_V01_005": {
+        "title": "Auto-Aquire-Commit-Lock Not Enabled",
+        "severity": "best practice",
+        "summary": "In Palo Alto Networks firewalls there is an option to allow administrators to automatically lock the configuration once they start making changings to the candidate configuration.  With a commit lock in place, only the administrator who made the configuration changes gets a chance to commit it on the firewall and only then cother administrators can resume working on changes.\n\nCommit locks help prevent accidental commits by other administrators before the administrator who initially started editing the configuration could complete all of the necessesary changes.",
+        "recommendation": "GuidePoint Security recommends navigating to (Device > Setup > Management > General Settings) and checking the box for 'Automatically Aquire Commit Lock'"
+    },
+    "CFG_V01_006": {
+        "title": "No IronSkillet WildFire Size Limits Configured",
+        "severity": "low",
+        "summary": "Increasing file size limits allows the devices to forward more files for WildFire analysis. This increases the chances of identifying, and later preventing, threats in larger files. The default values are configured for files small enough that the majority of files are not assessed by Wildfire.\n\nWith the default values known, an attacker has only to send an infected file slightly over the 'maximum' size for that filetype to evade detection at the perimeter.  Many of the values are significantly lower than is typical for each size.",
+        "recommendation": "GuidePoint Security recommends increasing WildFire file size limits to the maximum file size supported by the environment, but at a minimum should be configured to the IronSkillet best practice limits. An organization with bandwidth constraints or heavy usage of unique files under a supported file type may require lower settings. The recommendations account for the CPU load on smaller platforms. If an organization consistently has CPU to spare, it’s recommended to set some or all of these values to the maximum.\n\nThe Maximum file size for WildFire can be adjusted at (Device > Setup > WildFire) and the recommended values are shown Below:\n\nPE:         16MB - 50MB\nAPK:        30MB - 50MB\nPDF:        3072KB - 51200KB\nMS-OFFICE:  16384KB - 51200KB\nJAR:        5MB - 20MB\nFLASH:      5MB - 50MB\nSCRIPT:     20KB - 4096KB"
+    },
+    "CFG_V01_007": {
+        "title": "WildFire Alerts Are Not Enabled For Benign And Grayware Files",
+        "severity": "best practice",
+        "summary": "Disabled by default, the report-benign-files and report-grayware-files, allows files analyyzed by WildFire that are determined benign or grayware to appear in the (Monitor > WildFire) submission logs.  Email links will not be logged do to the potential quantity of links processed.",
+        "recommendation": "GuidePoint Security recommends enabling this logging for processed report-benign-files and report-grayware-files.  This can be done at (Device > Setup > Management > WildFire)"
+    },
+    "CFG_V01_008": {
+        "title": "Session Rematch Not Enabled",
+        "severity": "best practice",
+        "summary": "With 'Session Rematch' enabled, after making a change to a Palo Alto Networks Firewall will then go through all existing sessions and apply the new security policy to any matching traffic.  Rematch sessions is enabled by default on firewalls running PAN-OS 5.0 and above.",
+        "recommendation": "GuidePoint Security recommends enabling 'Rematch Sessions'. (Device > Setup > Session > Session Settings)"
+    },
+    "CFG_V01_009": {
+        "title": "Log Suppression Not Disabled",
+        "severity": "low",
+        "summary": "Log suppression, when enabled, is a feature that instructs Palo Alto Networks devices to combine multiple similiar logs into a single log entry on the (Monitor > Logs) Traffic or Threat pages.  Clicking on the entry for the log details show an increased 'Repeat Count' value and the related logs associated with the entry.",
+        "recommendation": "GuidePoint Security recommends disabling log supression so that unique log entries are present even if the session types are similar.  This can be configured through the CLI with the command 'set deviceconfig setting logging log-suppression no'."
+    },
+    "CFG_V01_010": {
+        "title": "IronSkillet Best Practice TCP Settings Not Configured",
+        "severity": "best practice",
+        "summary": "TCP Settings are a general device settings that can have an effect on the devices security posture.  IronSkillet has a Best Practice day 1 configuration that sets the following options; urgent data, drop zero flag, bypass-exceed-oo-queue, and strip-mptcp-option.  It was found that at least one of these options were not set to their recommended values which increases the likeklyhood of TCP and MPTCP evasions.",
+        "recommendation": "GuidePoint Security recommends configuring the following TCP settings in accordance with IronSkillet best practices (Device > Setup > Session > TCP Settings):\n        set urgent data to 'clear'\n        set drop zero flag to 'yes'\n        set bypass-exceed-oo-queue to 'no'\n        set check-timestamp-option to 'yes'\n        set strip-mptcp-option to 'yes'"
+    },
+    "CFG_V01_011": {
+        "title": "Threat Update Schedule Not Configured To Best Practice",
+        "severity": "low",
+        "summary": "Best practices to deploy content updates helps to ensure the firewall is continually updated and equipped with the new and modified application and threat signatures.  Even though application and threat signatures are delivered together in a single content update package, you retain the flexibility to deploy them differently based on your network security and availability requirements through policy.",
+        "recommendation": "GuidePoint Security recommends using the IronSkillet best practice for threat updates which is recurring every 30 minutes with an action of download-and-install.  This is configurable at (Devive > Dynamic Updates > Applications And Threats > Schedule)"
+    },
+    "CFG_V01_012": {
+        "title": "Anti Virus Update Schedule Not Configured To Best Practice",
+        "severity": "low",
+        "summary": "Antivirus content update frequency should be set to hourly recurrence.  This is the best practice to protect the firewall from the latest known viruses.  The action should be download and install to have the new content updates installed on teh firewall and not just downloaded.",
+        "recommendation": "GuidePoint Security recommends using the IronSkillet best practice for antivirus updates which is recurring every hour with an action of download-and-install.  This is configurable at (Devive > Dynamic Updates > Antivirus > Schedule)"
+    },
+    "CFG_V01_013": {
+        "title": "WildFire Update Schedule Not Configured To Best Practice",
+        "severity": "low",
+        "summary": "The Palo Alto Networks next-generation firewall now supports real-time retrieval of WildFire signatures. This enables you to access the signatures as soon as they are generated, which greatly minimizes the window in which malware can infiltrate your network. Signature downloads that occur during a sample check are saved in the firewall cache and are available for fast (local) look-ups. In addition, to maximize coverage, the firewall automatically downloads a supplementary signature package on a regular basis when you enable real-time signatures. These signatures remain available in the firewall cache until they become stale and are refreshed or are overwritten by new signature updates. Palo Alto Networks determines which protections are the most relevant and timely and includes those in the signature packages.",
+        "recommendation": "GuidePoint Security recommends using the IronSkillet best practice for WildFire updates which is recurring in realtime.  This is configurable at (Devive > Dynamic Updates > WildFire > Schedule)"
+    },
+    "CFG_V01_014": {
+        "title": "SNMP Access Setting Not Set To V3",
+        "severity": "low",
+        "summary": "SNMPv3 utilizes AES-128 encryption, message integrity, user authorization, and device authentication security features. SNMPv2c does not provide these security features. If an SNMPv2c community string is intercepted or otherwise obtained, an attacker could gain read access to the firewall. Note that SNMP write access is not possible.\n\nAny clear-text administrative protocol (such as SNMPv2) can expose valuable information to any attacker that is in a position to eavesdrop on that protocol.",
+        "recommendation": "GuidePoint Security recommends changing the SMTP Access setting to use V3."
+    },
+    "CFG_V01_015": {
+        "title": "Device Not Configured With Two NTP Servers",
+        "severity": "low",
+        "summary": "Without synchronized time, accurately correlating information between devices becomes difficult, if not impossible. If you cannot successfully compare logs between each of your routers, switches, and firewalls, it will be very difficult to determine the exact events that resulted in a network breach incident. NTP provides an efficient and scalable method for network elements to synchronize to an accurate time source.",
+        "recommendation": "GuidePoint Security recommends configuring a minimum of two NTP servers for all network devices.  NTP can be configured at (Device > Setup > Services).  Ensure both the primary and secondary NTP server addresses are configured, and are configured with authentication."
+    },
+    "CFG_V01_016": {
+        "title": "NTP Servers Not Configured With Authentication",
+        "severity": "low",
+        "summary": "Without synchronized time, accurately correlating information between devices becomes difficult, if not impossible. If you cannot successfully compare logs between each of your routers, switches, and firewalls, it will be very difficult to determine the exact events that resulted in a network breach incident. NTP provides an efficient and scalable method for network elements to synchronize to an accurate time source.\n\nPalo Alto Networks firewalls can be configured to authenticate time updates from an NTP server(s).  Authenticated NTP prevents any tampering with the firewalls clock and in-turn any impact to logging timestamps, certificate validity checks and other schedule-based policies and services.",
+        "recommendation": "GuidePoint Security recommends configuring a minimum of two NTP servers for all network devices.  NTP can be configured at (Device > Setup > Services).  Ensure both the primary and secondary NTP server addresses are configured, and are configured with authentication."
+    },
+    "CFG_V01_017": {
+        "title": "Two DNS Servers Not Configured",
+        "severity": "low",
+        "summary": "To provide availability for name resolution services, multiple redundant name servers should be configured. A failure in name resolution could lead to the failure of security functions requiring name resolution, which may include time synchronization, centralized authentication, and remote system logging.",
+        "recommendation": "GuidePoint Security recommends configuring a minimum of two DNS servers.  This is configurable at ( Device > Setup > Services )."
+    },
+    "CFG_V01_018": {
+        "title": "Missing System Login Banner",
+        "severity": "low",
+        "summary": "All network devices should present a warning banner prior to a system administrator logging on.  Failure to display a proper login banner prior to login attempts could limit the organizations ability to prosecute unauthorized access and also presents the potential to give rise to criminal and civil liability for systems administrators and information systems managers. ",
+        "recommendation": "GuidePoint Security recommends configuring a login banner that, at a minimum, warns the user of any unauthorized access.  It should provide clear and unequivocal notice to both authorized and unauthorized personnel that access to the device is subject to monitoring to detect unauthorized usage."
+    },
+    "CFG_V01_019": {
+        "title": "IronSkillet File Blocking Profiles Not Imported",
+        "severity": "Best Practice",
+        "summary": "Palo Alto Netowrks provides IronSkillet Day1 Configuration templates for security profiles that can be imported into the firewall.  These profiles should serve as a solid baseline when configuring new security profiles.",
+        "recommendation": "GuidePoint Security recommends importing all IronSkillet security profiles and using them as a baseline for the creation of new profiles."
+    },
+    "CFG_V01_020": {
+        "title": "IronSkillet AntiSpyware Profiles Not Imported",
+        "severity": "low",
+        "summary": "Palo Alto Netowrks provides IronSkillet Day1 Configuration templates for security profiles that can be imported into the firewall.  These profiles should serve as a solid baseline when configuring new security profiles.",
+        "recommendation": "GuidePoint Security recommends importing all IronSkillet security profiles and using them as a baseline for the creation of new profiles."
+    },
+    "CFG_V01_021": {
+        "title": "IronSkillet URL-Filtering Profiles Not Imported",
+        "severity": "low",
+        "summary": "Palo Alto Netowrks provides IronSkillet Day1 Configuration templates for security profiles that can be imported into the firewall.  These profiles should serve as a solid baseline when configuring new security profiles.",
+        "recommendation": "GuidePoint Security recommends importing all IronSkillet security profiles and using them as a baseline for the creation of new profiles."
+    },
+    "CFG_V01_022": {
+        "title": "IronSkillet AntiVirus Security Profiles Not Imported",
+        "severity": "low",
+        "summary": "Palo Alto Netowrks provides IronSkillet Day1 Configuration templates for security profiles that can be imported into the firewall.  These profiles should serve as a solid baseline when configuring new security profiles.",
+        "recommendation": "GuidePoint Security recommends importing all IronSkillet security profiles and using them as a baseline for the creation of new profiles."
+    },
+    "CFG_V01_023": {
+        "title": "IronSkillet Vulnerability Profiles Not Imported",
+        "severity": "low",
+        "summary": "Palo Alto Netowrks provides IronSkillet Day1 Configuration templates for security profiles that can be imported into the firewall.  These profiles should serve as a solid baseline when configuring new security profiles.",
+        "recommendation": "GuidePoint Security recommends importing all IronSkillet security profiles and using them as a baseline for the creation of new profiles."
+    },
+    "CFG_V01_024": {
+        "title": "IronSkillet WildFire Profiles Not Imported",
+        "severity": "low",
+        "summary": "Palo Alto Netowrks provides IronSkillet Day1 Configuration templates for security profiles that can be imported into the firewall.  These profiles should serve as a solid baseline when configuring new security profiles.",
+        "recommendation": "GuidePoint Security recommends importing all IronSkillet security profiles and using them as a baseline for the creation of new profiles."
+    },
+    "CFG_V01_025": {
+        "title": "IronSkillet Profile Groups Not Imported",
+        "severity": "low",
+        "summary": "Palo Alto Netowrks provides IronSkillet Day1 Configuration templates for security profiles that can be imported into the firewall.  These profiles should serve as a solid baseline when configuring new security profiles.",
+        "recommendation": "GuidePoint Security recommends importing all IronSkillet security profiles and using them as a baseline for the creation of new profiles."
+    },
+    "CFG_V01_026": {
+        "title": "IronSkillet ZPP Profile Not Imported",
+        "severity": "low",
+        "summary": "Palo Alto Netowrks provides an IronSkillet best practice Zone Protection profile called 'Recommended_Zone_Protection profile' which can be used for standard, non-volumetric best practices. This profile should be attached to all interfaces within the network.",
+        "recommendation": "GuidePoint Security recommends importing the IronSkillet ZPP profile and using it as a baseline for all created zone protection profiles."
+    },
+    "CFG_V01_027": {
+        "title": "IronSkillet Best Practice Reports Not Imported",
+        "severity": "best practice",
+        "summary": "Palo Alto Networks provides an IronSkillet best practice reports that can be imported into your firewall configuration.  These reports go past the standard included reports and look for traffic anomalies, where to apply or remove rules, ect. ",
+        "recommendation": "GuidePoint Security recommends importing the IronSkillet reports for use in your Palo Alto Networks firewalls."
+    },
+    "CFG_V01_028": {
+        "title": "IronSkillet Best Practice Report Groups Not Imported",
+        "severity": "best practice",
+        "summary": "Palo Alto Netowrks provides an IronSkillet best practice report group for use in your next generation firewall.  Report groups allow you to create sets of reports that thet system can compile and send as a single aggregate PDF report with an optional title page and alll the constituent reports included.  The simple, day one tmeplate will include reports of a possible compromise.",
+        "recommendation": "GuidePoint Security recommends importing and using the IronSkillet report group configuration."
+    },
+    "CFG_V01_029": {
+        "title": "Zones Are Missing A Zone Protection Profile",
+        "severity": "low",
+        "summary": "Zone protection profiles are a key feature of Palo Alto Networks firewalls that can help improve the security posture of an organization in several ways:\n\n DDoS Protection: Zone protection profiles can help protect against distributed denial of service (DDoS) attacks by limiting the rate of traffic sent to a specific zone. This can help prevent a zone from being overwhelmed by malicious traffic and reduce the risk of service disruption.\n\nProtocol Decoding: Zone protection profiles can be used to decode and inspect network protocols at the firewall. This allows the firewall to detect and block attacks that use obfuscated protocols, such as those used by malware or advanced persistent threats (APTs).\n\nIP Spoofing Prevention: Zone protection profiles can help prevent IP spoofing attacks, where an attacker tries to disguise their IP address to bypass security measures. The firewall can detect and block traffic from a spoofed IP address by comparing the source IP address to the expected address for that zone.\n\nSYN Flood Protection: Zone protection profiles can help protect against SYN flood attacks, a common type of DDoS attack. The firewall can limit the number of incomplete TCP connections that are allowed to ensure that resources are not consumed by incomplete connections.\n\nBy implementing zone protection profiles, organizations can improve the overall security posture of their networks and reduce the risk of attacks that can lead to data breaches, service disruption, or other security incidents.",
+        "recommendation": "GuidePoint Security recommends associating a zone protection profile with all configured zones.  Zone protection profiles can be configured at ( Network > Network Profiles > Zone Protection )."
+    },
+    "CFG_V01_030": {
+        "title": "Descriptions Required For Policy Is Not Enforced",
+        "severity": "low",
+        "summary": "When creating or modifying rules, you can require a rule description, tag, and audit comment to ensure your policy rulebase is correctly organized and grouped, and to preserve important rule history for auditing purposes. By requiring a rule description, tag, and audit comment, you can simplify your policy rulebase review by ensuring that rules are appropriately grouped, and that the rule change history is tracked when creating or modifying a rule. For uniformity, you can set specific requirements for what the audit comment can include.\n\nBy default, enforcement of a description, tag, and audit comment is not enabled. You can specify whether a description, tag, audit comment, or any combination of these three is required to successfully add or modify a rule. The audit comment archive allows you to view the audit comments entered for a selected rule, review the configuration log history, and compare rule configuration versions.",
+        "recommendation": "GuidePoint Security recommends enforcing descriptions on all policy rules. Furthermore, descriptions should include context about the policy rule such as why the rule was created, change-control numbers, timestamps, ect."
+    },
+    "CFG_V01_031": {
+        "title": "IPSEC Crypto Profile(s) Using Insecure Encryption",
+        "severity": "medium",
+        "summary": "The IPSec crypto profile is invoked in IKE Phase 2. It specifies how the data is secured within the tunnel when Auto Key IKE is used to automatically generate keys for the IKE SAs.  As a best practice, select ESP (Encapsulating Security Payload) over AH (Authentication Header) because ESP offers both confidentiality and authentication for the connection whereas AH offers only authentication.\n\nWhile there is much debate about the security and performance of Advance Encryption Standard (AES), there is a consensus it is significantly more secure than any of the algorithms supported by IPSec implementations today. AES is available in three key sizes: 128, 192 and 256 bits, versus the 56 bit DES. Therefore, there are approximately 1021 times more AES 128-bit keys than DES 56-bit keys. In addition, AES uses a block size of 128 bits—twice the size of DES or 3DES. Hence, AES must be used to ensure the privacy of the IPSec tunnel.",
+        "recommendation": "GuidePoint Security recommends using AES for IPSEC Encryption.  This can be configured at ( Network > IPSEC Crypto ).  3DES, DES, and NULL should not be configured in the allowed encryption algorithms.  Best practice is to use the most secure algorithm that both sides support."
+    },
+    "CFG_V01_032": {
+        "title": "IPSEC Crypto Profile(s) Using Insecure Authentication",
+        "severity": "medium",
+        "summary": "Because hash algorithms create a short fixed-length hash value to represent data of any size, there are far more possible input values than there are unique hash values. Hence, multiple input values exist that will produce the same hash value. This is known as a collision. For a hash function to be deemed cryptographically secure and collision resistant, it has to be hard to find two inputs that hash to the same output. Various methods have been published stating that an MD5 collision has been found in less than a minute. Therefore MD5 is considered cryptographically broken and should not be used—and certainly not for security-based services relying on collision resistance. Hence Secure Hash Algorithm (SHA) must be used for IPSec cryptographic hashing operations required for authentication and integrity verification.\n\nThe IPSec Crypto Profile Authentication best practice check ensures SHA256 or a higher authentication is being used in the IPSec Crypto Profile. Keep in mind that MD5 and SHA1 are not secure.",
+        "recommendation": "GuidePoint Security recommends using a minimum of SHA256 for IPSEC Authentication.  This can be configured at ( Network > IPSEC Crypto )."
+    },
+    "CFG_V01_033": {
+        "title": "IPSEC Crypto Profiles(s) Using An Insecure DH Group",
+        "severity": "medium",
+        "summary": "Diffie-Hellman (DH) is a public-key cryptography scheme allowing two parties to establish a shared secret over an insecure communications channel. IKE uses Diffie-Hellman to create keys used to encrypt both the Internet Key Exchange (IKE) and IPsec communication channels. The process works by two peers both generating a private and a public key and then exchanging their public keys with each other. The peers produce the same shared secret by using each other’s public key and their own private key using the DH algorithm. With Perfect Forward Secrecy (PFS), every time a new IPsec SA is negotiated during the Quick Mode, a new DH exchange occurs. The new DH shared secret will be included with original keying material for generating a new IPsec session key. If PFS is not used, the IPsec session key will always be completely dependent on the original keying material from the Phase-1. Hence, if an older key is compromised at any time, it is possible that all new keys may be compromised.",
+        "recommendation": "GuidePoint Security recommends enabling PFS and setting a Diffie Helmen Group that is no lower then 14.  This can be configured at ( Network > IPSEC Crypto )."
+    },
+    "CFG_V01_034": {
+        "title": "IKE Crypto Profile(s) Using Insecure Encryption",
+        "severity": "medium",
+        "summary": "The IPSec crypto profile is invoked in IKE Phase 2. It specifies how the data is secured within the tunnel when Auto Key IKE is used to automatically generate keys for the IKE SAs.  As a best practice, select ESP (Encapsulating Security Payload) over AH (Authentication Header) because ESP offers both confidentiality and authentication for the connection whereas AH offers only authentication.\n\nWhile there is much debate about the security and performance of Advance Encryption Standard (AES), there is a consensus it is significantly more secure than any of the algorithms supported by IPSec implementations today. AES is available in three key sizes: 128, 192 and 256 bits, versus the 56 bit DES. Therefore, there are approximately 1021 times more AES 128-bit keys than DES 56-bit keys. In addition, AES uses a block size of 128 bits—twice the size of DES or 3DES. Hence, AES must be used to ensure the privacy of the IPSec tunnel.",
+        "recommendation": "GuidePoint Security recommends configuring IKE crypto profiles with secure encryption algorithms in your Palo Alto Networks firewalls. This proactive measure ensures that VPN connections are established using strong cryptographic methods, safeguarding sensitive data from unauthorized access or interception. By choosing secure encryption algorithms, you create a robust and trusted foundation for encrypted communication, reducing the risk of data breaches and ensuring compliance with industry best practices. This security best practice contributes to a resilient and secure network environment, protecting critical information during transit and reinforcing the overall integrity of your organization's data exchanges.\n\nConfigured under Network > IKE Crypto. Encryption values should be no lower than aes-128-cbc."
+    },
+    "CFG_V01_035": {
+        "title": "IKE Crypto Profile(s) Using Insecure Authentication",
+        "severity": "medium",
+        "summary": "Because hash algorithms create a short fixed-length hash value to represent data of any size, there are far more possible input values than there are unique hash values. Hence, multiple input values exist that will produce the same hash value. This is known as a collision. For a hash function to be deemed cryptographically secure and collision resistant, it has to be hard to find two inputs that hash to the same output. Various methods have been published stating that an MD5 collision has been found in less than a minute. Therefore MD5 is considered cryptographically broken and should not be used—and certainly not for security-based services relying on collision resistance. Hence Secure Hash Algorithm (SHA) must be used for IPSec cryptographic hashing operations required for authentication and integrity verification.\n\nThe IKE Crypto Profile Authentication best practice check ensures SHA256 or a higher authentication is being used in the IKE Crypto Profile. Keep in mind that MD5 and SHA1 are not secure.",
+        "recommendation": "GuidePoint Security recommends using a minimum of SHA256 for IKE Authentication.  This can be configured at ( Network > IKE Crypto )."
+    },
+    "CFG_V01_036": {
+        "title": "IKE Crypto Profile(s) Using An Insecure DH Group",
+        "severity": "medium",
+        "summary": "Diffie-Hellman (DH) is a public-key cryptography scheme allowing two parties to establish a shared secret over an insecure communications channel. IKE uses Diffie-Hellman to create keys used to encrypt both the Internet Key Exchange (IKE) and IPsec communication channels. The process works by two peers both generating a private and a public key and then exchanging their public keys with each other. The peers produce the same shared secret by using each other’s public key and their own private key using the DH algorithm. With Perfect Forward Secrecy (PFS), every time a new IPsec SA is negotiated during the Quick Mode, a new DH exchange occurs. The new DH shared secret will be included with original keying material for generating a new IPsec session key. If PFS is not used, the IPsec session key will always be completely dependent on the original keying material from the Phase-1. Hence, if an older key is compromised at any time, it is possible that all new keys may be compromised.",
+        "recommendation": "GuidePoint Security recommends enabling PFS and setting a Diffie Helmen Group that is no lower then 14.  This can be configured at ( Network > IKE Crypto )."
+    },
+    "CFG_V01_037": {
+        "title": "IronSkillet Recommended Decryption Profile Not Imported",
+        "severity": "best practice",
+        "summary": "A decryption profile allows you to perform checks on both decrypted traffic and SSL traffic that you choose to exclude from decryption.  IronSkillet has a day one configuration that can be imported into the firewall that can be used as a baseline for creating new decryption profiles.",
+        "recommendation": "GuidePoint Security recommends importing the IronSkillet best practice decryption profile 'Recommended Decryption Profile' and using it as a baseline for new more granular decryption profiles."
+    },
+    "CFG_V01_038": {
+        "title": "IronSkillet Best Practice Block Rules Not Configured",
+        "severity": "low",
+        "summary": "IronSkillet has templates for two rules that should be included in the security policy.  The rules, are named 'Outbound Block Rule' and 'Inbound Block Rule'.  These rules block source/destination addresses based on Palo Alto Networks predefinefd external dynamic lists.",
+        "recommendation": "GuidePoint Security recommends importing the IronSkillet block rules and using them at the top of your security policy."
+    },
+    "CFG_V01_039": {
+        "title": "Log Settings Not Configured To Send To SYSLOG Server",
+        "severity": "low",
+        "summary": "Sending all system logs to a remote host is recommended to provide protected, long term storage and archiving. This also places a copy of the logs in a second location, in case the primary (on the firewall) logs are compromised. Storing logs on a remote host also allows for more flexible log searches and log processing, as well as many methods of triggering events or scripts based on specific log events or combinations of events. Finally, remote logging provides many organizations with the opportunity to combine logs from disparate infrastructure in a SIEM (Security Information and Event Management) system.\n\nLogging to an external system is also usually required by most regulatory frameworks.",
+        "recommendation": "GuidePoint Security recommends that for system, configuration, userid, hipmatch, globalprotect, and iptagging, that send to syslog is configured to send a filter of 'All Logs' to a remote syslog destination."
+    },
+    "CFG_V01_040": {
+        "title": "Logging On High DP Load Not Enabled",
+        "severity": "low",
+        "summary": "Log on High DP Load generats a system log when packet processing load on the firewall hits 100% CPU usage. With max CPU load on the platform it can have reduced performance on the current daemons or may cause problems in starting new daemons to function as the required cpu cycles are not available. The log's intent is to let the administrator identify the cause and take remediation action to stabilize the system.",
+        "recommendation": "GuidePoint Security recommends enabling 'Log on High DP Load'. The checkbox for this option can be set at ( Device > Setup > Management > Logging and Reporting Settings > Log Export and Reporting )"
+    },
+    "CFG_V01_041": {
+        "title": "MGMT Interface Allowed List Not Configured",
+        "severity": "medium",
+        "summary": "Permitted IP addresses when configured ensures only the IP address and subnets defined in this list can access the firewall management interface and deny the rest of the IP addresses accessing the device management. This clearly reduces the scope of access to the Panorama or firewall management and limits the connection only to the list of IP addresses added. If the Management IP address is public address then ensure this permitted IP address list is configured and have limited addresses defined in it.\n\nManagement access to the device should be restricted to the IP addresses or subnets used by firewall administrators. Permitting management access from other IP addresses increases the risk of unauthorized access through password guessing, stolen credentials, or other means.",
+        "recommendation": "GuidePoint Security recommends setting Permitted IP Addresses to only those necessary for device management and to only allow management connection from SSH and HTTPS protocols."
+    },
+    "CFG_V01_042": {
+        "title": "Password Profiles Configured",
+        "severity": "low",
+        "summary": "Password Profiles allow you to set basic password requirements for individual local accounts.  The problem with Password Profiles is that they override any Minimum Password Complexity settings you have defined for all local accounts and the Minimum Password Complexity settings that you can define globally are significally more granular then what Password Profiles allow.",
+        "recommendation": "GuidePoint Security recommends that the configuration and use of Password Profiles should not be in use for any defined local account.  Instead, a global password policy should be used to enforce stricter and more granular requirements."
+    },
+    "CFG_V01_043": {
+        "title": "Telnet/HTTP Used For Device Management On The Management Interface",
+        "severity": "critical",
+        "summary": "Management access over cleartext services such as HTTP or Telnet could result in a compromise of administrator credentials and other sensitive information related to device management. Theft of either administrative credentials or session data is easily accomplished with a 'Man in the Middle' attack.",
+        "recommendation": "GuidePoint Security recommends setting Permitted IP Addresses to only those necessary for device management and to only allow management connection from SSH and HTTPS protocols."
+    },
+    "CFG_V01_044": {
+        "title": "Telnet/HTTP Permitted In An Interface Management Profile",
+        "severity": "critical",
+        "summary": "An Interface Management profile protects the firewall from unauthorized access by defining the protocols, services, and IP addresses that a firewall interface permits for management traffic. For example, you might want to prevent users from accessing the firewall web interface over the ethernet1/1 interface but allow that interface to receive SNMP queries from your network monitoring system. In this case, you would enable SNMP and disable HTTP/HTTPS in an Interface Management profile and assign the profile to ethernet1/1.\n\nManagement access over cleartext services such as HTTP or Telnet could result in a compromise of administrator credentials and other sensitive information related to device management. Theft of either administrative credentials or session data is easily accomplished with a “Man in the Middle” attack.",
+        "recommendation": "GuidePoint Security recommends setting Permitted IP Addresses to only those necessary for device management and to only allow management connection from SSH and HTTPS protocols."
+    },
+    "CFG_V01_045": {
+        "title": "SSL-TLS Service Profile For Device Management Uses Insecure TLS Version",
+        "severity": "medium",
+        "summary": "Palo Alto Networks firewalls and Panorama use SSL/TLS service profiles to specify a certificate and the allowed protocol versions for SSL/TLS services. The firewall and Panorama use SSL/TLS for Captive Portal, GlobalProtect portals and gateways, inbound traffic on the management (MGT) interface, the URL Admin Override feature, and the User-ID syslog listening service. By defining the protocol versions, you can use a profile to restrict the cipher suites that are available for securing communication with the clients requesting the services. This improves network security by enabling the firewall or Panorama to avoid SSL/TLS versions that have known weaknesses. If a service request involves a protocol version that is outside the specified range, the firewall or Panorama downgrades or upgrades the connection to a supported version.",
+        "recommendation": "GuidePoint Security recommends setting the min-version to at least TLS1.1 for the service profile used in device management."
+    },
+    "CFG_V01_046": {
+        "title": "Interface Management Profiles Do Not Restrict By IP",
+        "severity": "medium",
+        "summary": "Permitted IP addresses when configured ensures only the IP address and subnets defined in this list can access the firewall management interface and deny the rest of the IP addresses accessing the device management. This clearly reduces the scope of access to the Panorama or firewall management and limits the connection only to the list of IP addresses added. If the Management IP address is public address then ensure this permitted IP address list is configured and have limited addresses defined in it.\n\nManagement access to the device should be restricted to the IP addresses or subnets used by firewall administrators. Permitting management access from other IP addresses increases the risk of unauthorized access through password guessing, stolen credentials, or other means.",
+        "recommendation": "GuidePoint Security recommends setting Permitted IP Addresses to only those necessary for device management and to only allow management connection from SSH and HTTPS protocols."
+    },
+    "CFG_V01_047": {
+        "title": "WMI Probing Enabled",
+        "severity": "high",
+        "summary": "Palo Alto Networks does not recommend using client probing due to the following potential risks:\n    Because client probing trusts data reported back from the endpoint, it can expose you to security risks when misconfigured. If you enable it on external, untrusted interfaces, this would cause the agent to send client probes containing sensitive information such as the username, domain name, and password hash of the User-ID agent service account outside of your network. If you do not configure the service account correctly, the credentials could potentially be exploited by an attacker to penetrate the network to gain further access.\n    Client probing was designed for legacy networks where most users were on Windows workstations on the internal network, but is not ideal for today’s more modern networks that support a roaming and mobile user base on a variety of devices and operating systems.\n    Client probing can generate a large amount of network traffic (based on the total number of mapped IP addresses).",
+        "recommendation": "GuidePoint Security recommends disbaling WMI probing on the UserID agent.  This can be configured at ( Device > User Identification > User Mapping > UserId Agent )"
+    },
+    "CFG_V01_048": {
+        "title": "Include/Exclude Networks Not Configured",
+        "severity": "medium",
+        "summary": "Use the Include/Exclude Networks list to define the subnetworks that the User-ID agent will include or exclude when performing IP address-to-username mapping (discovery). By default, if you don't add any subnetworks to the list, the User-ID agent performs discovery for user identification sources in all subnetworks except when using WMI probing for client systems that have public IPv4 addresses. (Public IPv4 addresses are those outside the scope of RFC 1918 and RFC 3927).\n\nThe Include/Exclude Networks feature allow users to configure boundaries for the User-ID service. By using the feature to limit User-ID probing to only trusted internal networks, the risks of privileged information disclosure through sent probes can be reduced. Note that if an entry appears in the Include/Exclude Networks section, an implicit exclude-all-networks policy will take effect for all other networks.\n\nIf User-ID is configured, use the Include/Exclude Networks section to limit the User-ID scope to operate only on trusted networks. There is rarely a legitimate need to allow WMI probing or other User identification on an untrusted network.",
+        "recommendation": "GuidePoint Security recommends configuring include/exclude networks to specify boundaries so that only UserId traffic from trusted zones is used."
+    },
+    "CFG_V01_049": {
+        "title": "DNS Sinkhole Address Not Configured",
+        "severity": "best practice",
+        "summary": "DNS sinkhole can be used to identify infected hosts on a network where there is an internal DNS Server in-route to the firewall that causes the reference of the original source IP address of the host that first originated the query to be lost (the query is received by the Internal DNS Server, and the internal DNS Server sources a new query if the name-to-IP resolution is not locally cached).\n\nThis causes the firewall to report observations of malicious DNS queries in the Threat logs where the source IP of the malicious DNS query is the Internal DNS server, which would force the administrator to look into the DNS Server logs to try to trace down what was the infected host that originally sourced the malicious DNS query.\n\n The DNS Sinkhole feature enables the Palo Alto Networks firewall to forge an A/AAAA DNS query for a known malicious domain and causes the malicious domain name to resolve to a definable IP address (Sinkhole IP) that is injected as a response.  The assumption is that malware is resolving a malicious domain because it will initiate subsequent traffic.  By means of this mechanism, the infected host can then be idetified by querying the traffic logs for any traffic sent to the Sinkhole IP.",
+        "recommendation": "GuidePoint Security recommends using the Palo Alto Networks sinkhole addresses for any configured anti-spyware profiles.  For IPv4 this is sinkhole.paloaltonetworks.com and for IPv6 the address 2600:5200::1 should be used."
+    },
+    "CFG_V01_050": {
+        "title": "ZPP Not Configured To Best Practices",
+        "severity": "low",
+        "summary": "Using specially crafted packets, an attacker may attempt to evade or diminish the effectiveness of network security devices. Enabling the options in this recommendation lowers the risk of these attacks.\n\nFor all zones, attach a Zone Protection Profile that is configured to drop packets with a spoofed IP address or a mismatched overlapping TCP segment, and packets with malformed, strict source routing, or loose source routing IP options set.",
+        "recommendation": "GuidePoint Security recommends that all zone protection profiles should have discard-ip-spoof, discard-strict-source-routing, discard-loose-source-routing, and discard-overlapping-tcp-segment-mismatch enabled at a minimum."
+    },
+    "CFG_V01_051": {
+        "title": "WildFire Alerting On Malcious Files Not Configured",
+        "severity": "low",
+        "summary": "WildFire analyzes files that have already been downloaded and possibly executed. A WildFire verdict of malicious indicates that a computer could already be infected. In addition, because WildFire only analyzes files it has not already seen that were not flagged by the fievade detection by desktop antivirus products.\n\nConfigure WildFire to send an alert when a malicious or greyware file is detected. This alert could be sent by whichever means is preferable, including email, SNMP trap, or syslog message. Alternatively, configure the WildFire cloud to generate alerts for malicious files. The cloud can generate alerts in addition to or instead of the local WildFire implementation. Note that the destination email address of alerts configured in the WildFire cloud portal is tied to the logged in account, and cannot be modified. Also, new systems added to the WildFire cloud portal will not be automatically set to email alerts.",
+        "recommendation": "GuidePoint Security recommends that at least one log forwarding profile is configured to send logs matching a filter ('verdict neq benign') and that it is associated with an email server profile."
+    },
+    "CFG_V01_052": {
+        "title": "Forwarding Of Decrypting Content To WF Not Enabled",
+        "severity": "low",
+        "summary": "As encrypted Internet traffic continues to proliferate, WildFire becomes less effective unless it is allowed to act on decrypted content. For example, if a user downloads a malicious pdf over SSL, WildFire can only provide analysis if 1) the session is decrypted by the firewall and 2) forwarding of decrypted content is enabled. In today’s internet, roughly 70-80% of all user traffic is encrypted. If Wildfire is not configured to analyze encrypted content, the effectiveness of Wildfire is drastically reduced.\n\nAllow the firewall to forward decrypted content to WildFire. Note that SSL Forward-Proxy must also be enabled and configured for this setting to take effect on inside-to-outside traffic flows.",
+        "recommendation": "GuidePoint Security recommends that under ( Device > Setup > ContentID > ContentID Settings ) the option to allow the forwarding of decrypted content is checked."
+    },
+    "CFG_V01_053": {
+        "title": "No Rule Configured To Drop Sinkhole Traffic",
+        "severity": "best practice",
+        "summary": "DNS sinkhole can be used to identify infected hosts on a network where there is an internal DNS Server in-route to the firewall that causes the reference of the original source IP address of the host that first originated the query to be lost (the query is received by the Internal DNS Server, and the internal DNS Server sources a new query if the name-to-IP resolution is not locally cached).\n\nThis causes the firewall to report observations of malicious DNS queries in the Threat logs where the source IP of the malicious DNS query is the Internal DNS server, which would force the administrator to look into the DNS Server logs to try to trace down what was the infected host that originally sourced the malicious DNS query.\n\n The DNS Sinkhole feature enables the Palo Alto Networks firewall to forge an A/AAAA DNS query for a known malicious domain and causes the malicious domain name to resolve to a definable IP address (Sinkhole IP) that is injected as a response.  The assumption is that malware is resolving a malicious domain because it will initiate subsequent traffic.  By means of this mechanism, the infected host can then be idetified by querying the traffic logs for any traffic sent to the Sinkhole IP",
+        "recommendation": "GuidePoint Security recommends adding a security policy rule that explicity drops traffic destined to one of the predefined Palo Alto Networks sinkhole addresses."
+    },
+    "CFG_V01_054": {
+        "title": "Account Names Indicate Higher Priviledge Levels",
+        "severity": "best practice",
+        "summary": "When configuring user account names, it is important to avoid using keywords like 'admin' or 'adm' that indicate an account may have elevated privileges. Here are a few reasons why:\n\nSecurity: Using account names that include keywords like 'admin' or 'adm' can make it easier for attackers to identify accounts with elevated privileges. This can make it easier for them to target those accounts in an attempt to gain access to sensitive data or systems.\n\nSocial Engineering: Attackers may use social engineering tactics to try and gain access to sensitive information by impersonating an administrator or using a name that appears to have elevated privileges. By avoiding account names that include keywords like 'admin' or 'adm', you can help to reduce the risk of these types of attacks.\n\nCompliance: Many compliance regulations require that organizations implement specific controls to protect sensitive data, including controls around user accounts and access privileges. By using account names that indicate elevated privileges, you may be in violation of these regulations.\n\nBest practices: Using account names that do not include keywords like 'admin' or 'adm' is considered a security best practice. It can help to reduce the risk of unauthorized access and make it more difficult for attackers to gain access to sensitive data or systems.",
+        "recommendation": "GuidePoint Security recommends that account names should not give any indication of elevated access.  It is important to avoid using account names that include keywords like 'admin' or 'adm' to help improve security and reduce the risk of unauthorized access. Instead, you should use account names that are not indicative of elevated privileges and follow security best practices to protect your systems and data."
+    },
+    "CFG_V01_055": {
+        "title": "High Availability Config Missing Backup Addresses And Interfaces",
+        "severity": "best practice",
+        "summary": "When configuring high availability for a Palo Alto Firewall, it is best practice to configure a peer backup IP address and an H2 backup IP address for several reasons:\n\nIncreased availability: By configuring a peer backup IP address, you can ensure that the firewall can maintain communication with its peer even if the primary IP address becomes unavailable. This can help to increase availability and reduce the risk of downtime.\n\nRedundancy: Configuring an H2 backup IP address provides redundancy in case the H1 interface fails. This can help to ensure that the firewall continues to function properly even if there is a hardware or interface failure.\n\nFailover capabilities: By configuring both a peer backup IP address and an H2 backup IP address, you can help to ensure that the firewall has failover capabilities in case of a primary interface or peer failure. This can help to ensure that the firewall can continue to provide network security and connectivity even in the event of an unexpected outage.\n\nBest practices: Configuring both a peer backup IP address and an H2 backup IP address is considered a best practice in high availability configuration for Palo Alto Firewalls. It can help to ensure that the firewall is properly configured for maximum availability and reliability.\n\nIn summary, configuring both a peer backup IP address and an H2 backup IP address is an important best practice in high availability configuration for Palo Alto Firewalls. It can help to increase availability, provide redundancy, and ensure failover capabilities in case of a hardware or interface failure.",
+        "recommendation": "GuidePoint Security recommends that when using high-availability both the primary and backup ip addresses for HA1 and HA2 should be configured."
+    },
+    "CFG_V01_056": {
+        "title": "High Availability Link And Path Monitoring Insufficient",
+        "severity": "best practice",
+        "summary": "It is important to properly configure link and path monitoring for the following reasons:\n\nIncreased availability: Link and path monitoring can help to ensure that the firewall is able to detect and respond to link and path failures quickly. This can help to increase availability and reduce the risk of downtime.\n\nRapid failover: When a link or path failure is detected, link and path monitoring can trigger a rapid failover to the backup firewall. This can help to ensure that network traffic continues to flow smoothly and with minimal disruption.\n\nAutomatic path selection: Configuring link and path monitoring can also help the firewall to automatically select the best available path for traffic based on real-time conditions. This can help to ensure that network traffic is routed efficiently and with minimal latency.\n\nImproved visibility: Link and path monitoring can also provide improved visibility into the health and performance of the network infrastructure. This can help to identify potential issues before they become critical and enable proactive management and maintenance.\n\nBest practices: Configuring link and path monitoring is considered a best practice for high availability configuration for Palo Alto Firewalls. It can help to ensure that the firewall is properly configured for maximum availability and reliability.\n\nIn summary, configuring link and path monitoring can help to increase availability, enable rapid failover, improve network performance, and provide better visibility into the health and performance of the network infrastructure. It is considered a best practice for high availability configuration for Palo Alto Firewalls.",
+        "recommendation": "GuidePoint Security recommends that when using high-availability link and path monitoring should be configured."
+    },
+    "CFG_V01_057": {
+        "title": "Duplicate Address Objects Configured",
+        "severity": "low",
+        "summary": "Host object duplication within a Palo Alto Networks firewall refers to the presence of multiple identical host objects with the same configuration settings. Host objects are representations of individual IP addresses or networks used in security policies to specify the source or destination of network traffic. When duplicate host objects exist in the firewall's configuration, it can lead to confusion, inefficient rule management, and potential misconfigurations.",
+        "recommendation": "Identifying and addressing host object duplication is crucial for maintaining a clean and organized firewall configuration. By removing redundant host objects, network administrators can improve policy clarity, reduce the risk of errors, and streamline the management process. Regularly auditing the firewall's configuration for duplicate host objects helps ensure optimal firewall performance and enhances the overall security posture of the network."
+    },
+    "CFG_V01_058": {
+        "title": "Unused Objects Configured",
+        "severity": "low",
+        "summary": "Unused objects within a Palo Alto Networks firewall refer to objects that have been defined in the firewall's configuration but have not been referenced in any security policy rules or other settings. These objects can include address objects, service objects, application objects, and more. Unused objects can accumulate over time due to changes in network requirements or policy modifications, leading to a cluttered and inefficient firewall configuration.",
+        "recommendation": "Identifying and removing unused objects is essential for maintaining a clean and manageable firewall configuration. By regularly auditing the firewall for unused objects, administrators can optimize rule management, reduce the risk of misconfigurations, and ensure that the firewall operates efficiently. Cleaning up unused objects helps improve overall security and enables better resource utilization within the firewall, enhancing the organization's ability to respond effectively to network threats and changes.\n\nUnder Panorama > Setup > Management, you can optionally clear the \"Share Unused Address and Service Objects with Devices\" to prevent pushing unneccessary objects to the devices.  In some circumstances, on lower end devices, pushing all objects can cause service impacting events if the firewall is not capable of supporting the object count."
+    },
+    "CFG_V01_059": {
+        "title": "Duplicate Service Objects Configured",
+        "severity": "low",
+        "summary": "Duplicate service objects within a Palo Alto Networks firewall refer to the existence of multiple service objects with the same configuration settings, representing the same network service (e.g., TCP/UDP port, application, or protocol). These duplicates can result from manual configuration errors, policy adjustments, or import/export processes.",
+        "recommendation": "Identifying and resolving duplicate service objects is crucial for maintaining an organized and effective firewall configuration. By eliminating duplicate service objects, network administrators can streamline rule management, reduce complexity, and avoid potential conflicts or inconsistencies in traffic handling. Regularly reviewing the firewall's configuration for duplicate service objects helps ensure optimal firewall performance and enhances the overall security posture of the network."
+    },
+    "CFG_V01_060": {
+        "title": "Authentication Profile Allow List Set To All",
+        "severity": "low",
+        "summary": "The authentication profile in Palo Alto Networks firewalls is used to enforce access control based on user identities, groups, or other authentication attributes. It helps in validating user credentials and granting appropriate access to network resources.\n\nSetting the allow list in the authentication profile to specific users and groups is a best practice because it ensures that only authorized individuals can access specific services or applications. By defining a targeted list of users and groups, administrators can reduce the risk of unauthorized access, data breaches, and insider threats. This approach enhances security by limiting access to sensitive resources to only those who need it, while denying access to unauthorized users. It also simplifies user management and improves overall network security by focusing on a more controlled and granular authentication approach.",
+        "recommendation": "GuidePoint Security recommends that all configured Authentication Profiles should target specific users and groups and never leave the default option of any configured."
+    },
+    "CFG_V01_061": {
+        "title": "Forward Segments Exceeding TCP/UDP Content Inspection Queue Not Disabled",
+        "severity": "low",
+        "summary": "Disabling \"Forward Segments Exceeding TCP/UDP Content Inspection Queue\" is a best practice in Palo Alto Networks firewalls because it helps to prevent certain types of attacks, such as evasion techniques and potential denial-of-service (DoS) scenarios.\n\nWhen this option is enabled, the firewall forwards TCP/UDP segments larger than the configured Content Inspection Queue size, allowing them to bypass content inspection. Attackers can potentially exploit this behavior by splitting malicious content across multiple TCP/UDP segments, avoiding content inspection, and gaining unauthorized access to the network.\n\nBy disabling this option, the firewall ensures that TCP/UDP segments larger than the Content Inspection Queue size are blocked, forcing the reassembly of packets before content inspection. This helps to thwart evasion attempts and ensures that all content is thoroughly inspected before it is allowed to pass through the firewall.",
+        "recommendation": "GuidePoint Security recommends disabling the \"Forward Segments Exceeding TCP/UDP Content Inspection Queue\" feature in Palo Alto Networks firewalls as a security best practice. Doing so helps to mitigate potential risks associated with evasion techniques and possible DoS attacks that may exploit this behavior. By enforcing the inspection of all TCP/UDP segments before forwarding, organizations can ensure comprehensive content inspection and bolster their network security. This simple measure significantly enhances the firewall's ability to protect against sophisticated threats, making it an essential step in maintaining a robust security posture."
+    },
+    "CFG_V01_062": {
+        "title": "Allow HTTP Partial Response Not Disabled",
+        "severity": "low",
+        "summary": "Disabling \"Allow HTTP partial response\" is a security best practice in Palo Alto Networks firewalls. This setting prevents HTTP partial responses, which can potentially expose sensitive information or lead to security vulnerabilities. By disabling this feature, the firewall ensures that complete HTTP responses are required, offering better protection against attacks that may attempt to exploit partial responses to gather sensitive data or evade security measures.",
+        "recommendation": "GuidePoint Security recommends disabling \"Allow HTTP partial response\" in your Palo Alto Networks firewall. This action will strengthen your network security by preventing partial HTTP responses, which can be used by attackers to glean sensitive information and potentially compromise your network. By enforcing complete HTTP responses, you significantly reduce the risk of data exposure and enhance your firewall's ability to safeguard against emerging threats and security breaches."
+    },
+    "CFG_V01_063": {
+        "title": "Syslog Server Profile Not Configured For SSL",
+        "severity": "high",
+        "summary": "Using SSL in Syslog Server profiles is a security best practice for transmitting syslog data securely between the firewall and the syslog server. By enabling SSL encryption, sensitive information within syslog messages, such as security events and network activity, is protected from unauthorized access or eavesdropping. This ensures the confidentiality and integrity of syslog data, enhancing the overall security posture of the organization.",
+        "recommendation": "GuidePoint Security recommends using SSL in Syslog Server profiles for your Palo Alto Networks firewalls. Enabling SSL encryption for syslog transmission ensures that critical security information is securely transmitted to the syslog server, reducing the risk of data exposure and potential threats. By implementing SSL, you add an essential layer of protection to your network infrastructure, safeguarding syslog data from interception and unauthorized access, and enhancing your organization's ability to detect and respond to security incidents effectively."
+    },
+    "CFG_V01_064": {
+        "title": "LDAP Server Profile Not Configured For Redudancy",
+        "severity": "medium",
+        "summary": "Configuring redundancy in LDAP Server profiles is a recommended practice for Palo Alto Networks firewalls. Redundancy ensures high availability and fault tolerance for LDAP authentication, minimizing the risk of authentication failures in case the primary LDAP server becomes unavailable. With redundant LDAP servers, the firewall can seamlessly switch to an alternative server in case of a failure, maintaining uninterrupted user authentication and enhancing overall network security.",
+        "recommendation": "GuidePoint Security recommends configuring redundancy in your LDAP Server profiles for Palo Alto Networks firewalls. Implementing redundancy will help to ensure continuous and reliable user authentication in the event of an LDAP server failure. By having backup LDAP servers available, you mitigate the risk of authentication disruptions, enhance network resilience, and maintain a robust security posture. This proactive approach to authentication management is crucial for reducing potential downtime and maintaining a smooth user experience across the network."
+    },
+    "CFG_V01_065": {
+        "title": "LDAP Server Profile Doesn't Verify SSL Certificate",
+        "severity": "medium",
+        "summary": "Verifying SSL certificates in LDAP Server profiles is a critical security practice for Palo Alto Networks firewalls. Enabling SSL certificate verification ensures that the firewall communicates securely with the LDAP server and verifies the server's authenticity. By not verifying SSL certificates, the firewall becomes vulnerable to potential man-in-the-middle attacks or unauthorized access to sensitive user credentials, compromising the overall security of the LDAP authentication process.",
+        "recommendation": "GuidePoint Security recommends enabling SSL certificate verification in your LDAP Server profiles for Palo Alto Networks firewalls. Verifying SSL certificates adds a crucial layer of security to the authentication process, protecting against potential security risks and ensuring that the firewall communicates securely with the LDAP server. By validating the LDAP server's authenticity, you safeguard user credentials and reduce the risk of unauthorized access, strengthening the overall network security and maintaining the integrity of your organization's authentication mechanism. This best practice is fundamental in mitigating security threats and upholding a robust security posture."
+    },
+    "CFG_V01_066": {
+        "title": "Connection Security Not Configured For Terminal Services Agents",
+        "severity": "medium",
+        "summary": "Configuring Connection Security for Terminal Services Agents is a critical security measure in Palo Alto Networks firewalls. Connection Security settings define the level of trust established between Terminal Services Agents and the firewall, enabling secure and controlled communication between the agents and the firewall. Failing to configure proper Connection Security settings may lead to potential security vulnerabilities and unauthorized access to Terminal Services Agents",
+        "recommendation": "GuidePoint Security recommends configuring Connection Security for Terminal Services Agents in your Palo Alto Networks firewalls. By setting up the appropriate Connection Security settings, you can ensure that communication with Terminal Services Agents is secure and authenticated, reducing the risk of unauthorized access and potential security breaches. Properly configured Connection Security settings enhance the integrity and protection of your Terminal Services infrastructure, safeguarding it from external threats and ensuring the confidentiality of sensitive data. This security best practice is essential for maintaining a robust and secure network environment."
+    },
+    "CFG_V01_067": {
+        "title": "User-ID Include Groups Not Defined",
+        "severity": "medium",
+        "summary": "Include networks define the IP address ranges that the User-ID feature monitors to identify and associate users with their respective IP addresses. Without including appropriate networks, the firewall may not accurately identify users, leading to potential access control issues and security blind spots.",
+        "recommendation": "GuidePoint Security recommends configuring at least one include network in your User-ID settings for Palo Alto Networks firewalls. Including the relevant IP address ranges enables the firewall to properly map user identities to IP addresses, allowing for accurate access control and threat monitoring. By defining the appropriate include networks, you enhance the firewall's ability to enforce granular security policies based on user identities and ensure the effectiveness of network security measures. This security best practice is essential for maintaining a strong security posture and maximizing the capabilities of the User-ID feature."
+    },
+    "CFG_V01_068": {
+        "title": "User-ID Timeout Length Not Sufficient",
+        "severity": "best practice",
+        "summary": "Setting the User-ID timeout to at least 60 minutes is a security best practice recommendation from Palo Alto Networks. The User-ID timeout defines the duration for which user-to-IP mappings remain active in the firewall's cache. A longer timeout period ensures that user identities are accurately associated with their respective IP addresses for an extended time, allowing the firewall to enforce consistent and granular security policies based on user identities.",
+        "recommendation": "Palo Alto Networks recommends configuring the User-ID timeout to at least 60 minutes in your Palo Alto Networks firewalls. A longer timeout period ensures that user-to-IP mappings persist for an adequate duration, reducing the risk of security gaps and access control issues. With this setting, the firewall can accurately enforce security policies and monitor network activity based on user identities, enhancing overall network security. A longer timeout minimizes the chances of users experiencing repeated authentication prompts and ensures a smoother user experience while maintaining a robust security posture. This security best practice optimizes the effectiveness of the User-ID feature and contributes to a more secure and efficient network environment."
+    },
+    "CFG_V01_069": {
+        "title": "Certificate Profile Not Used For Device Administration",
+        "severity": "low",
+        "summary": "A certificate profile associates trusted SSL/TLS certificates with administrative access to the firewall's management interface. By requiring valid certificates for administrative login, organizations can ensure secure and encrypted communication, preventing unauthorized access and protecting sensitive administrative operations from potential cyber threats.",
+        "recommendation": "GuidePoint Security recommends implementing a certificate profile for administrative access in your Palo Alto Networks firewalls. This proactive measure strengthens the firewall's security posture by mandating valid certificates for administrative login, minimizing the risk of unauthorized access and potential data breaches. By enforcing SSL/TLS encryption, the certificate profile enhances the confidentiality and integrity of administrative communication, safeguarding sensitive configurations and critical network settings. This best practice provides an added layer of protection against unauthorized access attempts and elevates the overall security of your network infrastructure, ensuring a robust and secure administrative environment."
+    },
+    "CFG_V01_070": {
+        "title": "Global Protect Portal Timeout Too Long",
+        "severity": "best practice",
+        "summary": "Keeping the GlobalProtect portal timeout under 8 hours is a recommended security practice in Palo Alto Networks firewalls. The GlobalProtect portal timeout defines the duration of inactivity allowed for remote users before automatic logoff. By configuring a timeout of less than 8 hours, organizations can mitigate the risk of unauthorized access to sensitive resources and reduce exposure to potential security threats resulting from prolonged, inactive sessions.",
+        "recommendation": "GuidePoint Security recommends setting the GlobalProtect portal timeout to less than 8 hours in your Palo Alto Networks firewalls. A shorter timeout period ensures that remote users are automatically logged off after a period of inactivity, reducing the likelihood of unauthorized access or misuse of resources due to prolonged sessions.\n\nThis best practice enhances network security by preventing unauthorized users from accessing sensitive data or applications during idle periods, fortifying your organization's defense against potential security breaches. Maintaining a proactive approach to session management through a timely GlobalProtect portal timeout contributes to a secure and efficiently managed remote access environment."
+    },
+    "CFG_V01_071": {
+        "title": "URL Filtering Profile Allows User Credential Submission",
+        "severity": "medium",
+        "summary": "URL filtering profiles help protect against malicious websites and prevent users from submitting their credentials on potentially dangerous or phishing sites. By blocking user credential submission, organizations can prevent unauthorized access to sensitive information, mitigate the risk of credential theft, and enhance overall network security.",
+        "recommendation": "GuidePoint Security recommends configuring URL filtering profiles to block user credential submission in your Palo Alto Networks firewalls. By doing so, you can proactively protect users from falling victim to phishing attacks and ensure that sensitive information remains confidential. Blocking user credential submission provides an additional layer of defense against potential security breaches, reducing the risk of compromised user accounts and unauthorized access to critical resources. This best practice helps maintain a secure and vigilant browsing environment, safeguarding your organization from cyber threats targeting user credentials and enhancing the overall security posture of your network."
+    },
+    "CFG_V01_072": {
+        "title": "URL Filtering Encrypted DNS and Newly-Registered-Domains Not Blocked",
+        "severity": "medium",
+        "summary": "Blocking newly registered domains helps prevent access to potentially malicious websites that might be used for phishing or distributing malware. Similarly, blocking encrypted DNS requests enhances network security by preventing the use of DNS-over-HTTPS (DoH) or DNS-over-TLS (DoT) protocols to bypass traditional DNS-based security measures and evade detection.",
+        "recommendation": "GuidePoint Security recommends configuring URL filtering profiles to block newly registered domains and encrypted DNS in your Palo Alto Networks firewalls. This proactive measure strengthens your network's defense against emerging threats and sophisticated evasion techniques. By blocking newly registered domains, you reduce the risk of users inadvertently accessing malicious websites that are often used in targeted attacks. Additionally, blocking encrypted DNS requests ensures that DNS queries are subject to inspection, enhancing the firewall's ability to detect and block potential threats in DNS traffic. Implementing these best practices fortifies your network's security posture, mitigates the risk of data breaches, and ensures a robust and proactive approach to protecting your organization's assets and sensitive information."
+    },
+    "CFG_V01_073": {
+        "title": "Anti-Virus Profile Actions Too Permissive",
+        "severity": "medium",
+        "summary": "Palo Alto Networks recommends configuring each Antivirus decoder to either, \"drop,\" \"reset-both-reset-client,\" or \"reset-server\" for signature actions, WildFire signature actions, and WildFire inline ML actions. These settings provide a proactive and adaptive approach to handling potential threats detected in network traffic. By using these actions, the firewall can effectively respond to malicious content, preventing further data leakage, or unauthorized access while reducing the risk of infection or compromise caused by the detected threats.",
+        "recommendation": "GuidePoint Security recommends configuring each Antivirus decoder to one of the recommended actions, \"drop,\" \"reset-both-reset-client,\" or \"reset-server\" for signature actions, WildFire signature actions, and WildFire inline ML actions.\n\nThese actions enable the firewall to take immediate, appropriate responses to mitigate potential threats. By choosing these settings, you enhance your network's security by efficiently blocking, resetting, or terminating connections with malicious content. This proactive and responsive approach strengthens your defense against sophisticated cyber threats, ensuring a robust and resilient security posture for your organization's network environment.\n\nFollowing these best practices is vital in protecting your critical assets and data from emerging malware, exploits, and other security risks."
+    },
+    "CFG_V01_074": {
+        "title": "RADIUS Server Profile Configured With CHAP",
+        "severity": "medium",
+        "summary": "Using EAP (Extensible Authentication Protocol) over CHAP (Challenge Handshake Authentication Protocol) in the RADIUS server profile is a recommended security practice in Palo Alto Networks firewalls. EAP provides stronger authentication mechanisms and improved security compared to CHAP, enhancing the overall security posture of user authentication processes. By configuring EAP over CHAP, organizations can ensure robust user authentication, protect sensitive credentials, and reduce the risk of unauthorized access.",
+        "recommendation": "GuidePoint Security recommends configuring EAP over CHAP in your RADIUS server profiles for Palo Alto Networks firewalls.\n\nThis proactive measure strengthens the security of user authentication by leveraging more secure and advanced EAP methods. EAP offers stronger protection against credential theft and replay attacks, reducing the risk of compromised user accounts. By upgrading to EAP, you enhance your network's authentication process, contribute to a more secure network environment, and maintain a higher level of user identity protection.\n\nThis security best practice aligns with industry standards and helps safeguard sensitive data, reinforcing your organization's commitment to strong authentication practices."
+    }
+}

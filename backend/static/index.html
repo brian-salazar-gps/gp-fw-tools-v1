@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>GuidePoint Security — Firewall Tools</title>
+  <link rel="icon" type="image/x-icon" href="/static/favicon/firewall.ico">
+  <link rel="apple-touch-icon" href="/static/favicon/firewall_180.png">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --navy:   #1F3864;
+      --blue:   #2E5FA3;
+      --green:  #052e00;
+      --red:    #882c2c;
+      --grey:   #f0f4f8;
+      --shadow: 0 2px 8px rgba(0,0,0,.12);
+      --radius: 8px;
+      --font:   -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    body { font-family: var(--font); background: var(--grey); color: #1a202c; min-height: 100vh; }
+
+    /* ── Header ── */
+    header {
+      background: var(--navy); color: white;
+      padding: 14px 32px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.3);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    header h1 { font-size: 1.25rem; font-weight: 700; letter-spacing: .02em; }
+    header span { font-size: .8rem; opacity: .65; }
+
+    /* ── Top-level tabs (Sanitizer / Assessment) ── */
+    .tool-tabs {
+      display: flex; background: white;
+      box-shadow: var(--shadow); position: sticky; top: 0; z-index: 100;
+    }
+    .tool-tab {
+      flex: 1; padding: 14px 20px; text-align: center;
+      font-size: .95rem; font-weight: 600; cursor: pointer;
+      border-bottom: 3px solid transparent;
+      transition: all .15s; color: #555;
+    }
+    .tool-tab:hover { background: var(--grey); }
+    .tool-tab.active { color: var(--navy); border-bottom-color: var(--navy); background: white; }
+
+    /* ── Tool panels ── */
+    .tool-panel { display: none; }
+    .tool-panel.active { display: block; }
+
+    /* ── Shared card ── */
+    main { max-width: 960px; margin: 0 auto; padding: 24px 16px 60px; }
+    .card {
+      background: white; border-radius: var(--radius);
+      box-shadow: var(--shadow); padding: 22px; margin-bottom: 20px;
+    }
+    .card h2 { font-size: 1rem; color: var(--navy); margin-bottom: 12px; }
+
+    /* ── Warn box ── */
+    .warn { background: #fff8e1; border-left: 4px solid #f59e0b; border-radius: 5px;
+            padding: 10px 14px; font-size: .85rem; color: #7c5a00; margin-bottom: 14px; }
+
+    /* ── Drop zone ── */
+    .drop-zone {
+      border: 2px dashed var(--blue); border-radius: var(--radius);
+      padding: 44px 24px; text-align: center; cursor: pointer;
+      background: #EEF2F8; transition: background .2s, border-color .2s;
+    }
+    .drop-zone:hover, .drop-zone.over { background: #dce6f5; border-color: var(--navy); }
+    .drop-zone .icon { font-size: 2rem; margin-bottom: 8px; }
+    .drop-zone p { color: #555; font-size: .95rem; }
+    .drop-zone .hint { font-size: .78rem; color: #999; margin-top: 4px; }
+    input[type="file"] { display: none; }
+
+    /* ── Vendor pills (sanitizer) ── */
+    .vendor-row { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+    .vendor-pill {
+      display: flex; align-items: center; gap: 7px;
+      padding: 7px 16px; border-radius: 30px; cursor: pointer;
+      border: 2px solid #ddd; background: white;
+      font-size: .88rem; font-weight: 600; transition: all .15s;
+    }
+    .vendor-pill:hover { border-color: var(--navy); }
+    .vendor-pill.active { border-color: var(--navy); background: var(--navy); color: white; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; }
+    .dot-auto     { background: #aaa; }
+    .dot-palo     { background: #e86a1d; }
+    .dot-fortinet { background: #c0392b; }
+    .dot-asa      { background: #1a5276; }
+    .vendor-pill.active .dot { background: rgba(255,255,255,.7); }
+
+    /* ── Vendor tabs (assessment) ── */
+    .vendor-tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+    .vendor-tab-btn {
+      padding: 8px 18px; border-radius: 20px; cursor: pointer;
+      border: 2px solid #ddd; background: white;
+      font-size: .88rem; font-weight: 600; transition: all .15s;
+    }
+    .vendor-tab-btn:hover { border-color: var(--navy); }
+    .vendor-tab-btn.active { background: var(--navy); color: white; border-color: var(--navy); }
+
+    /* ── Zone / interface pills ── */
+    .zone-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px,1fr)); gap: .4rem; margin-bottom: 12px; }
+    .zone-pill {
+      padding: .45rem .7rem; border-radius: var(--radius); text-align: center;
+      font-size: .83rem; cursor: pointer; background: #c6f5c6;
+      transition: background .15s, color .15s; box-shadow: var(--shadow);
+    }
+    .zone-pill.selected { background: var(--red); color: white; }
+    .zone-pill:hover { opacity: .8; }
+
+    /* ── Check list ── */
+    .checks-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; margin-bottom: 12px; }
+    @media (max-width:560px) { .checks-grid { grid-template-columns: 1fr; } }
+    .check-item {
+      display: flex; align-items: stretch; background: white;
+      border-radius: var(--radius); box-shadow: var(--shadow);
+      overflow: hidden; cursor: pointer; min-height: 3rem;
+    }
+    .check-dot { width: 11px; flex-shrink: 0; background: green; transition: background .15s; }
+    .check-dot.off { background: var(--red); }
+    .check-label { padding: .35rem .55rem; font-size: .78rem; display: flex; align-items: center; line-height: 1.3; }
+
+    /* ── Buttons ── */
+    .btn-row { display: grid; grid-template-columns: 2fr 1fr; gap: .75rem; margin-top: 4px; }
+    .btn {
+      padding: .8rem 1rem; border: none; border-radius: var(--radius);
+      font-family: var(--font); font-size: .92rem; cursor: pointer;
+      box-shadow: var(--shadow); transition: opacity .15s; font-weight: 600;
+    }
+    .btn:hover { opacity: .88; }
+    .btn:disabled { opacity: .4; cursor: not-allowed; }
+    .btn-primary { background: var(--navy); color: white; }
+    .btn-green   { background: var(--green); color: white; }
+    .btn-danger  { background: #882c2c91; color: white; }
+    .btn-danger:hover { background: var(--red); opacity: 1; }
+    .btn-outline { background: white; color: var(--navy); border: 1.5px solid var(--navy); }
+    .btn-outline:hover { background: #EEF2F8; opacity: 1; }
+
+    /* ── Spinner ── */
+    .spinner {
+      display: none; width: 22px; height: 22px;
+      border: 3px solid #ccc; border-top-color: var(--navy);
+      border-radius: 50%; animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loader-wrap { display: none; flex-direction: column; align-items: center; padding: 3rem 0; }
+    .loader-wrap.visible { display: flex; }
+    .loader-wrap p { margin-top: 1rem; color: #556; font-size: .9rem; }
+
+    /* ── Sanitizer results ── */
+    .summary-grid { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+    .stat-pill { background: #EEF2F8; border-radius: 20px; padding: 5px 14px; font-size: .83rem; }
+    .stat-pill strong { color: var(--navy); }
+    .mapping-tabs { display: flex; gap: 7px; margin-bottom: 10px; flex-wrap: wrap; }
+    .map-tab-btn { background: #EEF2F8; border: 1.5px solid #ccc; border-radius: 5px; padding: 5px 13px; font-size: .82rem; cursor: pointer; font-weight: 600; }
+    .map-tab-btn.active { background: var(--navy); color: white; border-color: var(--navy); }
+    .map-panel { display: none; }
+    .map-panel.active { display: block; }
+    table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+    thead th { background: var(--navy); color: white; padding: 7px 10px; text-align: left; }
+    tbody tr:nth-child(even) { background: #f7f9fc; }
+    tbody tr:hover { background: #eef2f8; }
+    td { padding: 6px 10px; border-bottom: 1px solid #eee; font-family: monospace; }
+    .output-box {
+      background: #1a1a2e; color: #a8d8a8; border-radius: 8px; padding: 14px;
+      font-family: "Menlo","Consolas",monospace; font-size: .76rem; line-height: 1.5;
+      max-height: 400px; overflow-y: auto; white-space: pre-wrap; word-break: break-all;
+    }
+    .copy-row { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 8px; }
+    #san-results { display: none; }
+    .detected-badge { font-size: .8rem; color: #555; padding: 4px 11px; background: #f0f4f8; border-radius: 20px; }
+    .detected-badge strong { color: var(--navy); }
+    .action-row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>GuidePoint Security — Firewall Tools</h1>
+  <span>Config Sanitizer &amp; Assessment Workbook Generator</span>
+</header>
+
+<!-- Top-level tool tabs -->
+<div class="tool-tabs">
+  <div class="tool-tab active" id="tab-sanitizer" onclick="switchTool('sanitizer')">🔒 Config Sanitizer</div>
+  <div class="tool-tab"        id="tab-assessment" onclick="switchTool('assessment')">📊 Assessment Tool</div>
+</div>
+
+<!-- ════════════════════════════════════════════
+     SANITIZER PANEL
+════════════════════════════════════════════ -->
+<div class="tool-panel active" id="panel-sanitizer">
+<main>
+  <div class="card">
+    <h2>Sanitize a Firewall Config</h2>
+    <div class="warn">⚠️ Run this tool <strong>before</strong> sharing any config. IPs, hostnames, credentials, serial numbers, and secrets will be replaced.</div>
+
+    <p style="font-size:.85rem;color:#444;margin-bottom:8px;font-weight:600;">Vendor — auto-detected from file content, override if needed</p>
+    <div class="vendor-row">
+      <div class="vendor-pill active" data-vendor="" onclick="sanSelectVendor(this)"><div class="dot dot-auto"></div>Auto-Detect</div>
+      <div class="vendor-pill" data-vendor="palo"     onclick="sanSelectVendor(this)"><div class="dot dot-palo"></div>Palo Alto</div>
+      <div class="vendor-pill" data-vendor="fortinet" onclick="sanSelectVendor(this)"><div class="dot dot-fortinet"></div>Fortinet</div>
+      <div class="vendor-pill" data-vendor="asa"      onclick="sanSelectVendor(this)"><div class="dot dot-asa"></div>Cisco ASA</div>
+    </div>
+
+    <div class="drop-zone" id="san-drop" onclick="document.getElementById('san-file').click()"
+         ondragover="onDragOver(event,'san-drop')" ondragleave="onDragLeave(event,'san-drop')" ondrop="onDrop(event,'san')">
+      <div class="icon">🔒</div>
+      <p id="san-drop-label">Drag &amp; drop your config file here</p>
+      <p class="hint">Palo Alto: .xml &nbsp;|&nbsp; Fortinet / Cisco ASA: .txt</p>
+    </div>
+    <input type="file" id="san-file" accept=".xml,.txt,.conf,.cfg"/>
+
+    <div class="action-row">
+      <button class="btn btn-primary" id="san-btn" onclick="doSanitize()" disabled>🔒 Sanitize</button>
+      <div class="spinner" id="san-spinner"></div>
+      <div class="detected-badge" id="san-detected" style="display:none"></div>
+    </div>
+  </div>
+
+  <div id="san-results">
+    <div class="card">
+      <h2>Sanitization Summary</h2>
+      <div class="summary-grid" id="san-summary-grid"></div>
+      <div class="mapping-tabs" id="san-map-tabs"></div>
+      <div id="san-map-panels"></div>
+    </div>
+    <div class="card">
+      <h2>Sanitized Config</h2>
+      <div class="copy-row">
+        <button class="btn btn-outline" onclick="sanCopy()">📋 Copy</button>
+        <button class="btn btn-green"   onclick="sanDownload()">⬇️ Download</button>
+      </div>
+      <div class="output-box" id="san-output"></div>
+    </div>
+  </div>
+</main>
+</div>
+
+<!-- ════════════════════════════════════════════
+     ASSESSMENT PANEL
+════════════════════════════════════════════ -->
+<div class="tool-panel" id="panel-assessment">
+<main>
+
+  <!-- Vendor tabs -->
+  <div class="card" style="padding-bottom:14px">
+    <h2>Select Firewall Vendor</h2>
+    <p style="font-size:.83rem;color:#555;margin-bottom:10px;">Use <strong>Auto-Detect</strong> to let the tool identify the vendor, or pick manually.</p>
+    <div class="vendor-tabs">
+      <button class="vendor-tab-btn active" id="asm-tab-auto"     onclick="asmSwitchVendor('auto')">Auto-Detect</button>
+      <button class="vendor-tab-btn"        id="asm-tab-palo"     onclick="asmSwitchVendor('palo')">Palo Alto</button>
+      <button class="vendor-tab-btn"        id="asm-tab-fortinet" onclick="asmSwitchVendor('fortinet')">Fortinet</button>
+      <button class="vendor-tab-btn"        id="asm-tab-asa"      onclick="asmSwitchVendor('asa')">Cisco ASA</button>
+    </div>
+  </div>
+
+  <!-- Upload view -->
+  <div id="asm-upload-view">
+    <div class="card">
+      <h2 id="asm-upload-title">Auto-Detect — Drop Config</h2>
+      <p id="asm-upload-hint" style="font-size:.85rem;color:#555;margin-bottom:14px;">Drop any firewall config and the vendor will be identified automatically.</p>
+      <div class="drop-zone" id="asm-drop" onclick="document.getElementById('asm-file').click()"
+           ondragover="onDragOver(event,'asm-drop')" ondragleave="onDragLeave(event,'asm-drop')" ondrop="onDrop(event,'asm')">
+        <div class="icon">📄</div>
+        <p id="asm-drop-label">Drag &amp; Drop Config Here</p>
+        <p class="hint" id="asm-drop-hint">Palo Alto (.xml) &nbsp;|&nbsp; Fortinet (.txt) &nbsp;|&nbsp; Cisco ASA (.txt)</p>
+      </div>
+      <input type="file" id="asm-file" accept=".xml,.txt,.conf,.cfg"/>
+      <div class="loader-wrap" id="asm-parse-loader">
+        <div class="spinner" style="display:block;width:40px;height:40px;border-width:4px"></div>
+        <p id="asm-parse-msg">Detecting vendor and validating configuration…</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Review view -->
+  <div id="asm-review-view" style="display:none">
+    <div class="card" id="asm-zones-card">
+      <h2>WAN / Untrusted Zone Selection</h2>
+      <p style="font-size:.83rem;color:#555;margin-bottom:10px;">Click to mark zones/interfaces as untrusted (turns red). Required for certain checks.</p>
+      <div class="zone-grid" id="asm-zones-grid"></div>
+    </div>
+
+    <div class="card">
+      <h2>Included Checks <span style="font-weight:400;font-size:.78rem;color:#778">— click to exclude</span></h2>
+      <div id="asm-checks-container"></div>
+    </div>
+
+    <div class="loader-wrap" id="asm-gen-loader">
+      <div class="spinner" style="display:block;width:40px;height:40px;border-width:4px"></div>
+      <p>Generating assessment workbook…</p>
+    </div>
+
+    <div class="btn-row" id="asm-btn-row">
+      <button class="btn btn-green"  onclick="asmGenerate()">📊 Create Workbook</button>
+      <button class="btn btn-danger" onclick="asmReset()">Reset</button>
+    </div>
+  </div>
+
+</main>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// SHARED UTILITIES
+// ═══════════════════════════════════════════════════════════
+
+function switchTool(tool) {
+  document.querySelectorAll('.tool-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tool-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('tab-' + tool).classList.add('active');
+  document.getElementById('panel-' + tool).classList.add('active');
+}
+
+function onDragOver(e, id)  { e.preventDefault(); document.getElementById(id).classList.add('over'); }
+function onDragLeave(e, id) { document.getElementById(id).classList.remove('over'); }
+function onDrop(e, tool) {
+  e.preventDefault();
+  const id = tool === 'san' ? 'san-drop' : 'asm-drop';
+  document.getElementById(id).classList.remove('over');
+  if (e.dataTransfer.files[0]) {
+    if (tool === 'san') sanSetFile(e.dataTransfer.files[0]);
+    else asmSetFile(e.dataTransfer.files[0]);
+  }
+}
+
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// ═══════════════════════════════════════════════════════════
+// SANITIZER
+// ═══════════════════════════════════════════════════════════
+
+let sanFile = null, sanFilename = '', sanVendor = '', sanOutput = '';
+
+function sanSelectVendor(el) {
+  document.querySelectorAll('#panel-sanitizer .vendor-pill').forEach(p => p.classList.remove('active'));
+  el.classList.add('active');
+  sanVendor = el.dataset.vendor;
+}
+
+document.getElementById('san-file').addEventListener('change', e => { if (e.target.files[0]) sanSetFile(e.target.files[0]); });
+
+function sanSetFile(file) {
+  sanFile = file; sanFilename = file.name;
+  document.getElementById('san-drop-label').textContent = '✅ ' + file.name;
+  document.getElementById('san-btn').disabled = false;
+  document.getElementById('san-detected').style.display = 'none';
+}
+
+async function doSanitize() {
+  if (!sanFile) return;
+  document.getElementById('san-spinner').style.display = 'inline-block';
+  document.getElementById('san-btn').disabled = true;
+  document.getElementById('san-results').style.display = 'none';
+  try {
+    const form = new FormData();
+    form.append('file', sanFile);
+    if (sanVendor) form.append('vendor', sanVendor);
+    const res  = await fetch('/api/v1/sanitizer/sanitize', { method: 'POST', body: form });
+    const data = await res.json();
+    if (!res.ok) { alert('Error: ' + (data.error || res.status)); return; }
+    sanRenderResults(data);
+  } catch(e) { alert('Request failed: ' + e.message); }
+  finally {
+    document.getElementById('san-spinner').style.display = 'none';
+    document.getElementById('san-btn').disabled = false;
+  }
+}
+
+function sanRenderResults(data) {
+  sanOutput = data.sanitized;
+  const s = data.summary, bt = s.by_type || {};
+  const vLabels = { palo: 'Palo Alto', fortinet: 'Fortinet', asa: 'Cisco ASA' };
+  const badge = document.getElementById('san-detected');
+  badge.innerHTML = 'Detected: <strong>' + (vLabels[s.vendor] || s.vendor) + '</strong>';
+  badge.style.display = 'inline-block';
+
+  document.getElementById('san-summary-grid').innerHTML = [
+    ['Total Changes',        s.total_changes],
+    ['IPs Remapped',         Object.keys(s.ip_mappings || {}).length],
+    ['Hostnames',            Object.keys(s.hostname_mappings || {}).length],
+    ['Serials',              Object.keys(s.serial_mappings || {}).length],
+    ['Credentials Redacted', (bt.credential||0)+(bt.username||0)],
+  ].map(([l,v]) => `<div class="stat-pill"><strong>${v}</strong> ${l}</div>`).join('');
+
+  const tabs = [
+    { id:'ips',       label:'IP Mappings',      data: s.ip_mappings || {} },
+    { id:'hostnames', label:'Hostname Mappings', data: s.hostname_mappings || {} },
+    { id:'serials',   label:'Serial Mappings',   data: s.serial_mappings || {} },
+  ].filter(t => Object.keys(t.data).length > 0);
+
+  const tabsEl   = document.getElementById('san-map-tabs');
+  const panelsEl = document.getElementById('san-map-panels');
+  tabsEl.innerHTML = ''; panelsEl.innerHTML = '';
+  tabs.forEach((tab, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'map-tab-btn' + (i===0?' active':'');
+    btn.textContent = tab.label + ' (' + Object.keys(tab.data).length + ')';
+    btn.onclick = () => sanActivateMapTab(tab.id);
+    tabsEl.appendChild(btn);
+    const panel = document.createElement('div');
+    panel.className = 'map-panel' + (i===0?' active':'');
+    panel.id = 'map-' + tab.id;
+    panel.innerHTML = '<table><thead><tr><th>Original</th><th></th><th>Replaced With</th></tr></thead><tbody>' +
+      Object.entries(tab.data).map(([o,f]) => `<tr><td>${esc(o)}</td><td>→</td><td>${esc(f)}</td></tr>`).join('') +
+      '</tbody></table>';
+    panelsEl.appendChild(panel);
+  });
+
+  document.getElementById('san-output').textContent =
+    sanOutput.slice(0, 60000) + (sanOutput.length > 60000 ? '\n\n... (truncated — use Download for full file)' : '');
+  document.getElementById('san-results').style.display = 'block';
+  document.getElementById('san-results').scrollIntoView({ behavior: 'smooth' });
+}
+
+function sanActivateMapTab(id) {
+  document.querySelectorAll('.map-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.map-tab-btn').forEach(b => b.classList.remove('active'));
+  const panel = document.getElementById('map-' + id);
+  if (panel) panel.classList.add('active');
+  document.querySelectorAll('.map-tab-btn').forEach(b => {
+    if (b.textContent.toLowerCase().includes(id === 'ips' ? 'ip' : id)) b.classList.add('active');
+  });
+}
+
+function sanCopy()     { navigator.clipboard.writeText(sanOutput).then(() => alert('Copied!')); }
+function sanDownload() {
+  const ext  = sanFilename.match(/\.[^.]+$/) ? sanFilename.match(/\.[^.]+$/)[0] : '.txt';
+  const name = sanFilename.replace(/\.[^.]+$/, '') + '_sanitized' + ext;
+  const a = Object.assign(document.createElement('a'), {
+    href: URL.createObjectURL(new Blob([sanOutput], { type: 'text/plain' })),
+    download: name
+  });
+  a.click(); URL.revokeObjectURL(a.href);
+}
+
+// ═══════════════════════════════════════════════════════════
+// ASSESSMENT TOOL
+// ═══════════════════════════════════════════════════════════
+
+const asmState = {
+  palo:     { file: null, filename: null, zones: [], untrusted: [], excludedChecks: [] },
+  fortinet: { file: null, filename: null, zones: [], untrusted: [], excludedChecks: [] },
+  asa:      { file: null, filename: null, zones: [], untrusted: [], excludedChecks: [] },
+};
+let asmVendor = 'auto'; // tracks selected tab; 'auto' = let tool detect
+
+const asmHints = {
+  auto:     { title: 'Auto-Detect — Drop Config',  hint: 'Drop any firewall config and the vendor will be identified automatically.', dropHint: 'Palo Alto (.xml) | Fortinet (.txt) | Cisco ASA (.txt)' },
+  palo:     { title: 'Palo Alto — Drop Config',    hint: 'Drop the PAN-OS or Panorama running-config XML file below.',               dropHint: 'Palo Alto: .xml file' },
+  fortinet: { title: 'Fortinet — Drop Config',     hint: 'Drop the FortiOS config .txt file below.',                                 dropHint: 'Fortinet: .txt file' },
+  asa:      { title: 'Cisco ASA — Drop Config',    hint: 'Drop the ASA show running-config or show tech-support .txt file below.',   dropHint: 'Cisco ASA: .txt file' },
+};
+
+// Client-side vendor sniff — mirrors sanitizer.py detect_vendor()
+function asmSniffVendor(text) {
+  const head = text.slice(0, 8000);
+  if (head.trimStart().startsWith('<') || head.includes('<config') || head.includes('<devices>')) return 'palo';
+  if (head.includes('config system global') || head.includes('config firewall policy') ||
+      head.includes('config vdom') || head.includes('#config-version=')) return 'fortinet';
+  const asaMarkers = ['ASA Version', 'PIX Version', 'Cisco Adaptive Security Appliance',
+                      'Cisco Firepower', 'access-list', 'nameif'];
+  if (asaMarkers.some(m => head.includes(m))) return 'asa';
+  // Wider search for large show-tech files
+  const sample = text.slice(0, 20000);
+  if (asaMarkers.some(m => sample.includes(m))) return 'asa';
+  if (sample.includes('config system global') || sample.includes('config vdom')) return 'fortinet';
+  return null; // unknown
+}
+
+function asmSwitchVendor(v) {
+  asmVendor = v;
+  ['auto','palo','fortinet','asa'].forEach(id => {
+    document.getElementById('asm-tab-' + id).classList.toggle('active', id === v);
+  });
+  const h = asmHints[v];
+  document.getElementById('asm-upload-title').textContent  = h.title;
+  document.getElementById('asm-upload-hint').textContent   = h.hint;
+  document.getElementById('asm-drop-hint').textContent     = h.dropHint;
+  document.getElementById('asm-parse-msg').textContent     =
+    v === 'auto' ? 'Detecting vendor and validating configuration…' : 'Validating configuration…';
+
+  // If the resolved vendor already has a file loaded, show review directly
+  const resolved = v === 'auto' ? null : v;
+  if (resolved && asmState[resolved].file) {
+    asmVendor = resolved;
+    showReviewView();
+  } else {
+    showUploadView();
+  }
+}
+
+document.getElementById('asm-file').addEventListener('change', e => { if (e.target.files[0]) asmSetFile(e.target.files[0]); });
+
+function asmSetFile(file) {
+  document.getElementById('asm-parse-loader').classList.add('visible');
+  document.getElementById('asm-drop').style.display = 'none';
+
+  if (asmVendor === 'auto') {
+    // Read first 20 KB to detect vendor client-side, then validate
+    const reader = new FileReader();
+    reader.onload = e => {
+      const detected = asmSniffVendor(e.target.result);
+      if (!detected) {
+        document.getElementById('asm-parse-loader').classList.remove('visible');
+        document.getElementById('asm-drop').style.display = '';
+        alert('Could not detect vendor from file. Please select the vendor manually using the tabs above.');
+        return;
+      }
+      // Highlight the detected tab so the user can see what was found
+      asmVendor = detected;
+      ['auto','palo','fortinet','asa'].forEach(id => {
+        document.getElementById('asm-tab-' + id).classList.toggle('active', id === detected);
+      });
+      document.getElementById('asm-parse-msg').textContent =
+        `Detected: ${({palo:'Palo Alto',fortinet:'Fortinet',asa:'Cisco ASA'})[detected]} — validating…`;
+      asmValidate(file, detected);
+    };
+    reader.readAsText(file.slice(0, 20480), 'utf-8');
+  } else {
+    asmValidate(file, asmVendor);
+  }
+}
+
+async function asmValidate(file, vendor) {
+  try {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    const res  = await fetch(`/api/v1/${vendor}/validate`, { method: 'POST', body: form });
+    if (!res.ok) { alert('API error: ' + res.status); asmResetView(); return; }
+    const data = await res.json();
+    if (!data.validated) { alert(data.msg); asmResetView(); return; }
+
+    asmVendor = vendor;
+    asmState[vendor].file          = file;
+    asmState[vendor].filename      = file.name;
+    asmState[vendor].untrusted     = [];
+    asmState[vendor].excludedChecks = [];
+
+    const zones = data.zones || data.interfaces || [];
+    asmState[vendor].zones = zones;
+
+    const findingRes  = await fetch(`/api/v1/${vendor}/finding-data`);
+    const findingData = await findingRes.json();
+
+    document.getElementById('asm-parse-loader').classList.remove('visible');
+    buildReviewView(zones, findingData, data);
+    showReviewView();
+  } catch(e) {
+    alert('Validation failed: ' + e.message);
+    asmResetView();
+  }
+}
+
+function buildReviewView(zones, findingData, validateData) {
+  const vendor = asmVendor;
+  // Zones
+  const grid = document.getElementById('asm-zones-grid');
+  grid.innerHTML = '';
+  // Remove any previous panorama info line
+  const prevInfo = grid.parentNode.querySelector('.asm-panorama-info');
+  if (prevInfo) prevInfo.remove();
+
+  (zones || []).forEach(z => {
+    const pill = Object.assign(document.createElement('div'), { className: 'zone-pill', textContent: z });
+    pill.onclick = () => {
+      const idx = asmState[vendor].untrusted.indexOf(z);
+      if (idx === -1) { asmState[vendor].untrusted.push(z); pill.classList.add('selected'); }
+      else            { asmState[vendor].untrusted.splice(idx,1); pill.classList.remove('selected'); }
+    };
+    grid.appendChild(pill);
+  });
+  document.getElementById('asm-zones-card').style.display = (!zones || zones.length === 0) ? 'none' : '';
+
+  // Panorama info
+  if (vendor === 'palo' && validateData.is_panorama) {
+    const info = Object.assign(document.createElement('p'), {
+      className: 'asm-panorama-info',
+      textContent: `Panorama config detected — Device Groups: ${(validateData.device_groups||[]).join(', ')||'none'}`,
+    });
+    info.style.cssText = 'font-size:.82rem;color:#446;margin-bottom:8px;';
+    grid.parentNode.insertBefore(info, grid);
+  }
+
+  // Checks
+  const container = document.getElementById('asm-checks-container');
+  container.innerHTML = '';
+  Object.keys(findingData).forEach(cat => {
+    const h = Object.assign(document.createElement('h3'), {
+      textContent: cat.charAt(0).toUpperCase() + cat.slice(1).toLowerCase() + ' Checks',
+    });
+    h.style.cssText = 'font-size:.88rem;margin:0 0 .4rem;color:#444;';
+    container.appendChild(h);
+    const g = Object.assign(document.createElement('div'), { className: 'checks-grid' });
+    Object.keys(findingData[cat]).forEach(id => {
+      const item = document.createElement('div');
+      item.className = 'check-item';
+      const dot = Object.assign(document.createElement('div'), { className: 'check-dot', id: `dot-${vendor}-${id}` });
+      const lbl = Object.assign(document.createElement('div'), { className: 'check-label', textContent: findingData[cat][id].title });
+      item.append(dot, lbl);
+      item.onclick = () => {
+        const ei = asmState[vendor].excludedChecks.indexOf(id);
+        if (ei === -1) { asmState[vendor].excludedChecks.push(id); dot.classList.add('off'); }
+        else           { asmState[vendor].excludedChecks.splice(ei,1); dot.classList.remove('off'); }
+      };
+      g.appendChild(item);
+    });
+    container.appendChild(g);
+    container.appendChild(Object.assign(document.createElement('div'), { style: 'margin-bottom:10px' }));
+  });
+}
+
+async function asmGenerate() {
+  const s = asmState[asmVendor];
+  if (!s.file) return;
+  document.getElementById('asm-gen-loader').classList.add('visible');
+  document.getElementById('asm-btn-row').style.display = 'none';
+  try {
+    const form = new FormData();
+    form.append('file', s.file, s.filename);
+    form.append('untrusted_criteria', JSON.stringify(s.untrusted));
+    form.append('excluded_checks',    JSON.stringify(s.excludedChecks));
+    const res = await fetch(`/api/v1/${asmVendor}/generate-workbook`, { method: 'POST', body: form });
+    if (!res.ok) { alert('Error generating workbook: ' + res.status); return; }
+    const blob = await res.blob();
+    const a = Object.assign(document.createElement('a'), {
+      href: URL.createObjectURL(blob),
+      download: s.filename.replace(/\.[^/.]+$/, '') + '.xlsx'
+    });
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(a.href);
+  } catch(e) { alert('Error: ' + e.message); }
+  finally {
+    document.getElementById('asm-gen-loader').classList.remove('visible');
+    document.getElementById('asm-btn-row').style.display = 'grid';
+  }
+}
+
+function asmReset() {
+  asmState[asmVendor] = { file: null, filename: null, zones: [], untrusted: [], excludedChecks: [] };
+  // Return to auto-detect tab on reset
+  asmSwitchVendor('auto');
+}
+
+function asmResetView() {
+  document.getElementById('asm-parse-loader').classList.remove('visible');
+  document.getElementById('asm-drop').style.display = '';
+  document.getElementById('asm-drop-label').textContent = 'Drag & Drop Config Here';
+}
+
+function showUploadView() {
+  document.getElementById('asm-upload-view').style.display = '';
+  document.getElementById('asm-review-view').style.display = 'none';
+  asmResetView();
+}
+
+function showReviewView() {
+  document.getElementById('asm-upload-view').style.display = 'none';
+  document.getElementById('asm-review-view').style.display = '';
+  document.getElementById('asm-btn-row').style.display = 'grid';
+  document.getElementById('asm-gen-loader').classList.remove('visible');
+}
+</script>
+</body>
+</html>

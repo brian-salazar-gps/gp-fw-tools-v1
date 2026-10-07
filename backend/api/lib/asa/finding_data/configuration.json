@@ -1,0 +1,194 @@
+{
+    "CFG_V01_001": {
+        "title": "Console Timeout Should Be Set To A Value Less Than or Equal To 5 Minutes",
+        "severity": "Medium",
+        "summary": "Configuring a console timeout value greater than 5 minutes poses a moderate security risk. The console timeout setting defines the period of inactivity before an administrative session is automatically terminated. Allowing a longer console timeout duration may expose the device to extended unauthorized access in case an administrator leaves a session unattended.",
+        "recommendation": "To enhance security and reduce the risk of unauthorized access, it is recommended to set the console timeout to a value less than or equal to 5 minutes on the Cisco ASA device. This setting ensures that idle administrative sessions are automatically terminated promptly. Review and adjust the console timeout value in accordance with your organization's security policies to balance convenience and security."
+      },
+    "CFG_V01_002": {
+        "title": "Threat-Detection Scanning-Threat Should Be Configured",
+        "severity": "Best Practice",
+        "summary": "Configuring threat-detection for scanning threats is considered a best practice for network security. Scanning threats, such as port scanning or host scanning, can be early indicators of potential malicious activity. Properly configuring threat-detection settings can help in identifying and responding to these threats effectively.",
+        "recommendation": "As a best practice for improved network security, it is recommended to configure threat-detection settings for scanning threats on the Cisco ASA device. Ensure that scanning-threat detection is enabled and appropriately configured to detect and respond to potential scanning activities. Regularly monitor and fine-tune these settings to enhance network security and threat detection capabilities."
+      },
+    "CFG_V01_003": {
+        "title": "Logging Should Be Enabled",
+        "severity": "Best Practice",
+        "summary": "Enabling logging is considered a best practice for network security. Logging captures valuable information about network activities, access attempts, and potential security incidents. Properly configured logging can assist in monitoring and investigating security events, ensuring the network's safety.",
+        "recommendation": "As a best practice for improved network security, it is recommended to enable logging on the Cisco ASA device. Configure logging settings to capture relevant information about network activities, access attempts, and potential security incidents. Regularly review and analyze logs to identify security events, unauthorized access, or anomalies in network traffic, enhancing security monitoring and incident response capabilities."
+      },
+    "CFG_V01_004": {
+        "title": "Logging Should Be Configured with at Least Two Syslog Servers",
+        "severity": "Best Practice",
+        "summary": "Configuring logging with at least two syslog servers is considered a best practice for network security and fault tolerance. Syslog servers store log data, which is crucial for monitoring and investigating network activities and security incidents. By utilizing multiple syslog servers, you ensure redundancy and safeguard log data in case one server becomes unavailable.",
+        "recommendation": "As a best practice for improved network security and fault tolerance, it is recommended to configure logging on the Cisco ASA device with at least two syslog servers. Set up multiple syslog servers to receive and store log data simultaneously. This redundancy ensures that log data is preserved even if one server experiences issues. Regularly review and maintain syslog server configurations to ensure they are operational and capable of storing log data reliably."
+      },
+    "CFG_V01_005": {
+        "title": "System Messages Should Be Persisted to the Disk",
+        "severity": "Best Practice",
+        "summary": "Persisting system messages to the disk is considered a best practice for network security and auditing. System messages contain valuable information about device status, events, and potential security incidents. Storing these messages on disk ensures that they are preserved for auditing, troubleshooting, and compliance purposes.",
+        "recommendation": "As a best practice for improved network security and auditing, it is recommended to configure the Cisco ASA device to persist system messages to the disk. Ensure that system message logging to disk is enabled and appropriately configured. Regularly review and manage stored system messages to facilitate auditing, troubleshooting, and compliance efforts, enhancing network security and operational visibility."
+      },
+    "CFG_V01_006": {
+        "title": "Logging to Console and Monitor Should Be Disabled",
+        "severity": "Best Practice",
+        "summary": "Disabling logging to the console and monitor is considered a best practice for network security and operational efficiency. Excessive logging to these destinations can lead to cluttered displays and may expose sensitive information to unauthorized users. Properly configuring logging destinations enhances the security of log data.",
+        "recommendation": "As a best practice for improved network security and operational efficiency, it is recommended to disable logging to the console and monitor on the Cisco ASA device. Configure logging settings to use appropriate destinations for log data, such as syslog servers or log files. By disabling console and monitor logging, you minimize the risk of exposing sensitive information and maintain a more efficient operational environment."
+      },
+    "CFG_V01_007": {
+        "title": "Buffered Logging Should Be Enabled",
+        "severity": "Best Practice",
+        "summary": "Enabling buffered logging is considered a best practice for network security and log management. Buffered logging allows logs to be stored in a buffer before being transmitted to the intended destination. This ensures that log data is not lost in case of network interruptions or syslog server unavailability, enhancing the reliability of log data.",
+        "recommendation": "As a best practice for improved network security and log management, it is recommended to enable buffered logging on the Cisco ASA device. Configure logging settings to include buffered logging, allowing logs to be temporarily stored in memory before being sent to the destination. This safeguards log data from being lost due to network interruptions or syslog server unavailability, ensuring the reliability and integrity of log records."
+      },
+    "CFG_V01_008": {
+        "title": "Source Interface for Logging Should Be Statically Assigned",
+        "severity": "Best Practice",
+        "summary": "Statically assigning the source interface for logging is considered a best practice for network security and stability. By specifying a static source interface, you ensure that log messages are consistently sent from a known and controlled source, enhancing the security and predictability of log data transmission.",
+        "recommendation": "As a best practice for improved network security and stability, it is recommended to statically assign the source interface for logging on the Cisco ASA device. Configure the source interface for log messages to a known and controlled interface. This ensures that log data is consistently transmitted from a reliable source, improving the security and stability of log data transmission."
+      },
+    "CFG_V01_009": {
+        "title": "Log Timestamps Should Be Configured",
+        "severity": "Best Practice",
+        "summary": "Configuring log timestamps is considered a best practice for network security and log analysis. Timestamps provide essential chronological information for log entries, aiding in the investigation, correlation, and tracking of security events. Properly configured timestamps improve the accuracy and usefulness of log data.",
+        "recommendation": "As a best practice for improved network security and log analysis, it is recommended to configure log timestamps on the Cisco ASA device. Ensure that logs include accurate timestamp information for each log entry. Properly configured timestamps assist in the investigation, correlation, and tracking of security events, enhancing the accuracy and utility of log data."
+      },
+    "CFG_V01_010": {
+        "title": "SNMPv1 and SNMPv2 Should Not Be Used",
+        "severity": "High",
+        "summary": "Using SNMPv1 and SNMPv2 is considered a high-security risk. These versions lack proper security mechanisms and encryption, making them vulnerable to eavesdropping and unauthorized access. Continuing to use SNMPv1 and SNMPv2 can expose your network to significant security threats.",
+        "recommendation": "To enhance network security, it is strongly recommended to discontinue the use of SNMPv1 and SNMPv2 on the Cisco ASA device. Instead, adopt SNMPv3, which offers improved security features such as authentication and encryption. Upgrade SNMP configurations to use SNMPv3 for better protection against eavesdropping and unauthorized access. Review and update SNMP settings accordingly."
+      },
+    "CFG_V01_011": {
+        "title": "Threat-Detection Basic-Threat Should Be Enabled",
+        "severity": "High",
+        "summary": "Enabling threat-detection for basic threats is considered a high-security priority. Basic threats can include common and well-known attack patterns. Properly configuring threat-detection settings for basic threats enhances the device's ability to identify and respond to these threats effectively.",
+        "recommendation": "For improved network security, it is strongly recommended to enable threat-detection settings for basic threats on the Cisco ASA device. Configure and activate threat-detection for basic threats to enhance the device's ability to identify and respond to common attack patterns. Regularly review and fine-tune these settings to strengthen network security and threat detection capabilities."
+      },
+    "CFG_V01_012": {
+        "title": "SNMP Traps Should Be Enabled",
+        "severity": "Medium",
+        "summary": "Enabling SNMP traps is important for network monitoring and event notification. SNMP traps allow the device to send notifications about specific events or conditions to SNMP management systems. Failing to enable SNMP traps can limit your ability to proactively monitor and respond to network events and issues.",
+        "recommendation": "For effective network monitoring and event notification, it is recommended to enable SNMP traps on the Cisco ASA device. Configure the device to send SNMP traps for relevant events and conditions to SNMP management systems. This enables proactive monitoring and notification of network events, enhancing your ability to respond to issues and maintain network reliability."
+      },
+    "CFG_V01_013": {
+        "title": "Control-Plane Access List Should Be Defined",
+        "severity": "High",
+        "summary": "Defining a control-plane access list is crucial for network security and access control. The control-plane access list specifies which devices and networks are allowed to access the control plane of the device. Failing to define this list may expose the control plane to unauthorized access and potential security threats.",
+        "recommendation": "To enhance network security and access control, it is strongly recommended to define a control-plane access list on the Cisco ASA device. Configure the access list to specify which devices or networks are permitted to access the control plane. Review and update the access list as needed to ensure that only authorized entities can interact with the control plane, reducing the risk of unauthorized access and security threats."
+      },
+    "CFG_V01_014": {
+        "title": "Control Plane Access List Permits Insecure Protocols",
+        "severity": "High",
+        "summary": "Permitting insecure protocols through the control-plane access list poses a high-security risk. Insecure protocols lack essential security features and can be exploited by attackers. Allowing such protocols in the control-plane access list can expose the device to security vulnerabilities and potential attacks.",
+        "recommendation": "To enhance network security, it is strongly recommended to review and update the control-plane access list on the Cisco ASA device. Ensure that the access list explicitly denies insecure protocols and permits only secure and necessary traffic. Remove any entries that allow insecure protocols. Regularly review and adjust the control-plane access list to mitigate security risks associated with insecure protocol traffic."
+      },
+    "CFG_V01_015": {
+        "title": "Threat-Detection Basic-Threat Should Be Enabled",
+        "severity": "High",
+        "summary": "Enabling threat-detection for basic threats is considered a high-security priority. Basic threats can include common and well-known attack patterns. Properly configuring threat-detection settings for basic threats enhances the device's ability to identify and respond to these threats effectively.",
+        "recommendation": "For improved network security, it is strongly recommended to enable threat-detection settings for basic threats on the Cisco ASA device. Configure and activate threat-detection for basic threats to enhance the device's ability to identify and respond to common attack patterns. Regularly review and fine-tune these settings to strengthen network security and threat detection capabilities."
+      },
+    "CFG_V01_016": {
+        "title": "Syslog Servers Should Be Configured to Use TCP",
+        "severity": "High",
+        "summary": "Configuring syslog servers to use TCP is crucial for reliable and secure log transmission. While UDP is commonly used for syslog, it lacks reliability and security features, making log data susceptible to loss and tampering. Configuring syslog servers to use TCP enhances the integrity and security of log data.",
+        "recommendation": "For enhanced log transmission reliability and security, it is strongly recommended to configure syslog servers to use TCP on the Cisco ASA device. Update syslog configurations to use TCP as the transport protocol, which provides improved reliability and security for log data transmission. Regularly review and maintain syslog server configurations to ensure they use TCP, safeguarding log data from loss and tampering."
+      },
+    "CFG_V01_017": {
+        "title": "Logging Permit-Hostdown Should Be Configured",
+        "severity": "Medium",
+        "summary": "Configuring logging for permit-hostdown events is important for network monitoring and incident response. The permit-hostdown feature allows the device to generate log entries when a previously unreachable host or network becomes reachable. Enabling this feature can aid in tracking network status changes and identifying potential issues.",
+        "recommendation": "For effective network monitoring and incident response, it is recommended to configure logging for permit-hostdown events on the Cisco ASA device. Enable the permit-hostdown feature to generate log entries when previously unreachable hosts or networks become reachable. Regularly review these logs to track network status changes, identify potential issues, and ensure that the permit-hostdown feature is working as expected."
+      },
+    "CFG_V01_018": {
+        "title": "Telnet Should Be Disabled for Administrative Access",
+        "severity": "Critical",
+        "summary": "Disabling Telnet for administrative access is crucial for network security. Telnet is an insecure protocol that transmits data, including login credentials, in clear text, making it vulnerable to eavesdropping and unauthorized access. Allowing Telnet for administrative access exposes the device to significant security risks.",
+        "recommendation": "To enhance network security, it is strongly recommended to disable Telnet for administrative access on the Cisco ASA device. Instead, use secure protocols like SSH for administrative access, which offer encryption and improved security. Review and update device configurations to ensure that Telnet is deactivated for administrative purposes, reducing the risk of unauthorized access and security threats."
+      },
+    "CFG_V01_019": {
+        "title": "Access-List Deny Statements Should Be Configured to Log",
+        "severity": "Low",
+        "summary": "Configuring access-list deny statements to log is important for network security and incident response. When deny statements are logged, you can monitor and track unauthorized access attempts or blocked traffic. This information is invaluable for identifying and responding to potential security threats.",
+        "recommendation": "For improved network security and incident response, it is recommended to configure access-list deny statements to log on the Cisco ASA device. Ensure that deny statements within access-lists are set to generate log entries for unauthorized access attempts or blocked traffic. Regularly review these logs to monitor and track security events, enhancing your ability to identify and respond to potential threats effectively."
+      },
+    "CFG_V01_020": {
+        "title": "Firewall Should Be Configured with a Logging Queue Size of at Least 8192",
+        "severity": "Medium",
+        "summary": "Configuring the firewall with a logging queue size of at least 8192 is essential for effective log management and event retention. A larger queue size allows the firewall to store more log entries, which is crucial for monitoring and investigating network activities and security incidents. A smaller queue size may result in log data being overwritten or lost when it reaches capacity.",
+        "recommendation": "For improved log management and event retention, it is recommended to configure the Cisco ASA firewall with a logging queue size of at least 8192 or higher. A larger queue size ensures that the firewall can store a significant number of log entries, reducing the risk of log data being overwritten or lost. Adjust the queue size based on your organization's requirements and the volume of log data generated, and regularly monitor log storage to prevent log data loss."
+      },
+    "CFG_V01_021": {
+        "title": "uRPF Should Be Enabled",
+        "severity": "High",
+        "summary": "Enabling uRPF (Unicast Reverse Path Forwarding) is crucial for network security. uRPF helps prevent IP source address spoofing by verifying that the source IP address of incoming packets matches an appropriate entry in the routing table. Failing to enable uRPF can expose the network to security vulnerabilities, including spoofed traffic and attacks.",
+        "recommendation": "To enhance network security, it is strongly recommended to enable uRPF on the Cisco ASA device. Configure uRPF to verify the source IP address of incoming packets and take appropriate actions when spoofed or mismatched addresses are detected. Regularly review and fine-tune uRPF settings to prevent IP source address spoofing and enhance network security."
+      },
+    "CFG_V01_022": {
+        "title": "Enable Password Should Be Configured",
+        "severity": "Critical",
+        "summary": "Configuring an enable password is crucial for securing privileged access to the device. The enable password is used to access privileged EXEC mode, and failing to configure it leaves the device susceptible to unauthorized access. Properly configuring an enable password enhances security by requiring authentication for elevated access.",
+        "recommendation": "To enhance security and control over privileged access, it is strongly recommended to configure an enable password on the Cisco ASA device. Define a strong enable password and restrict access to privileged EXEC mode. Ensure that only authorized personnel have knowledge of and access to the enable password. Regularly review and update the enable password to maintain security."
+      },
+    "CFG_V01_023": {
+        "title": "SSH Timeout Should Be Configured to 5 Minutes or Less",
+        "severity": "High",
+        "summary": "Configuring an SSH timeout is crucial for network security and session management. SSH timeout defines the maximum time a session remains open without activity. Failing to configure an SSH timeout can leave idle sessions open, potentially exposing the device to unauthorized access. Properly configuring an SSH timeout enhances security by automatically closing idle sessions.",
+        "recommendation": "For improved network security and session management, it is strongly recommended to configure an SSH timeout of 5 minutes or less on the Cisco ASA device. Define a timeout value to automatically close idle SSH sessions after a specified period of inactivity. Ensure that the SSH timeout is set to 5 minutes or less to reduce the risk of unauthorized access through idle sessions. Regularly review and adjust timeout settings to align with security requirements."
+      },
+    "CFG_V01_024": {
+        "title": "IPsec IKEv2 Proposal Configured with Insecure Protocols",
+        "severity": "Critical",
+        "summary": "Configuring an IPsec IKEv2 proposal with insecure protocols poses a critical-security risk. Insecure protocols lack the necessary security features and encryption, making the IPsec connection vulnerable to eavesdropping and unauthorized access. Allowing insecure protocols in an IPsec proposal can expose the network to significant security vulnerabilities.",
+        "recommendation": "To enhance network security, it is strongly recommended to review and update the IPsec IKEv2 proposal configurations on the Cisco ASA device. Ensure that the proposal excludes insecure protocols and only permits secure and robust encryption methods. Remove any configurations that allow insecure protocols. Regularly review and adjust IPsec proposal settings to mitigate security risks associated with insecure protocols."
+      },
+    "CFG_V01_025": {
+        "title": "IKEv1 Transform-Set Configured with Insecure Protocols",
+        "severity": "Critical",
+        "summary": "Configuring an IKEv1 transform-set with insecure protocols poses a critical-security risk. Insecure protocols lack the necessary security features and encryption, making the IKEv1 VPN connection vulnerable to eavesdropping and unauthorized access. Allowing insecure protocols in an IKEv1 transform-set can expose the network to significant security vulnerabilities.",
+        "recommendation": "To enhance network security, it is strongly recommended to review and update the IKEv1 transform-set configurations on the Cisco ASA device. Ensure that the transform-set excludes insecure protocols and only permits secure and robust encryption methods. Remove any configurations that allow insecure protocols. Regularly review and adjust IKEv1 transform-set settings to mitigate security risks associated with insecure protocols."
+      },
+    "CFG_V01_026": {
+        "title": "IKEv1 or IKEv2 Policy Configured with Insecure DH Groups",
+        "severity": "High",
+        "summary": "Configuring an IKEv1 or IKEv2 policy with insecure Diffie-Hellman (DH) groups poses a high-security risk. Insecure DH groups lack the necessary security strength and encryption, making the Internet Key Exchange (IKE) protocol susceptible to attacks. Secure DH groups are essential for protecting the confidentiality and integrity of VPN communications.",
+        "recommendation": "To enhance network security and VPN communication, it is strongly recommended to review and update IKEv1 or IKEv2 policies. Ensure that these policies exclude insecure DH groups and only permit secure and robust DH groups with appropriate key sizes, such as 2048 bits or higher. Remove any configurations that allow insecure DH groups. Regularly review and adjust IKE policies to mitigate security risks associated with insecure DH groups."
+      },
+    "CFG_V01_027": {
+        "title": "IPsec IKEv1 Transform-Set Contained Insecure Protocols",
+        "severity": "High",
+        "summary": "Configuring an IPsec IKEv1 transform-set with insecure protocols poses a high-security risk. Insecure protocols lack the necessary security features and encryption, making the IPsec connection vulnerable to eavesdropping and unauthorized access. Allowing insecure protocols in an IPsec transform-set can expose the network to significant security vulnerabilities.",
+        "recommendation": "To enhance network security, it is strongly recommended to review and update the IPsec IKEv1 transform-set configurations. Ensure that the transform-set excludes insecure protocols and only permits secure and robust encryption methods. Remove any configurations that allow insecure protocols. Regularly review and adjust IPsec transform-set settings to mitigate security risks associated with insecure protocols."
+      },
+    "CFG_V01_028": {
+        "title": "SSH Key Exchange Group Should Be Configured with a Secure DH Group",
+        "severity": "High",
+        "summary": "Configuring SSH key exchange with a secure Diffie-Hellman (DH) group is essential for ensuring the confidentiality and integrity of SSH communications. Using an insecure DH group can expose SSH connections to potential vulnerabilities and attacks. Secure DH groups provide a higher level of security against cryptographic threats.",
+        "recommendation": "For enhanced security in SSH communications, it is strongly recommended to configure SSH key exchange with a secure Diffie-Hellman (DH) group. Choose a DH group with an appropriate key size, such as 2048 bits or higher, to ensure robust encryption and resistance to attacks. Regularly review and update SSH configurations to maintain a high level of security in key exchange processes."
+      },
+    "CFG_V01_029": {
+        "title": "Failover Should Be Configured",
+        "severity": "High",
+        "summary": "Configuring failover is essential for ensuring high availability and redundancy in network security. Failover mechanisms allow for automatic or manual switching between active and standby units to minimize downtime during hardware or software failures. Failing to configure failover can result in extended network outages and increased risk of service disruptions.",
+        "recommendation": "For improved network availability and resilience, it is strongly recommended to configure failover on the Cisco ASA device. Choose the appropriate failover mode (e.g., Active/Standby or Active/Active) and set up the necessary configurations to ensure seamless transition in the event of a failure. Regularly test the failover mechanisms to ensure they function as expected and minimize network downtime during disruptions."
+      },
+      "CFG_V01_030": {
+        "title": "Objects Should Have A Description",
+        "severity": "Best Practice",
+        "summary": "Configuring firewall address objects with descriptions is considered a best practice for network management and documentation. Descriptions provide valuable context about the purpose and usage of address objects, making it easier to understand and manage the network's address assignments. While not a security risk, lacking descriptions can lead to operational inefficiencies and difficulties in address object management.",
+        "recommendation": "As a best practice for improved network management, it is recommended to configure firewall address objects with clear and meaningful descriptions on the Fortigate device. These descriptions should provide information about the intended use and significance of each address object. Well-documented address objects simplify network design, troubleshooting, and overall address assignment management. Ensure that address object descriptions are regularly updated to accurately reflect their purposes and roles."
+    },
+    "CFG_V01_031": {
+        "title": "Network Objects Should Have A Unique Subnet",
+        "severity": "Best Practice",
+        "summary": "Assigning non-unique subnet values to network objects can lead to operational issues and misconfigurations. Duplicate subnet values may cause conflicts or unintended routing behavior, potentially impacting network performance and security. While not a critical risk, ensuring uniqueness in subnet values is essential for proper network functioning.",
+        "recommendation": "To prevent potential operational issues and ensure proper network configuration, it is recommended to assign unique subnet values to IPMask objects on the Fortigate device. Carefully manage and document network object assignments to avoid duplicate subnet values. Regularly review and audit address object assignments to identify and rectify any duplicate subnet values, ensuring that the network functions as intended and without conflicts."
+    },
+    "CFG_V01_032": {
+        "title": "Service Objects Should Be Configured With a Unique Service",
+        "severity": "Best Practice",
+        "summary": "Configuring service objects with unique services is essential for clarity and security in Cisco ASA configurations. Service objects define specific protocols and port ranges, and using unique names for each service object helps avoid confusion and misconfigurations. Duplicate service object names can lead to unexpected behavior and security vulnerabilities.",
+        "recommendation": "For improved clarity and security in your Cisco ASA configuration, it is recommended to ensure that service objects are configured with unique service names. Avoid using duplicate names for different service objects to prevent misconfigurations and potential security risks. Regularly review and audit service object configurations to maintain a clear and secure firewall policy."
+      }
+}

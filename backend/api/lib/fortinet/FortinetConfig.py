@@ -1,0 +1,188 @@
+import re, json
+
+# Matches HTML artifacts that appear in browser-exported or sanitized configs
+_HTML_ARTIFACTS = re.compile(r'<br\s*/?>|&lt;|&gt;|&amp;|&nbsp;', re.IGNORECASE)
+
+def _clean_line(line: str) -> str:
+    """Strip HTML artifacts and whitespace from a config line."""
+    return _HTML_ARTIFACTS.sub('', line).strip()
+
+
+class NestedDict(dict):
+    def add_nested_key(self, dic: dict, keys: list):
+        '''Iterative version — no recursion limit issues with deeply nested configs.'''
+        current = dic
+        for key in keys:
+            if key not in current:
+                current[key] = {}
+            current = current[key]
+        return True
+
+    def add_nested_value(self, keys: str, value: str):
+        current = self
+        for key in keys:
+            current = current[key]
+        config_item, value = FortinetConfig.parse_set_command_into_value(value)
+        if len(value) == 1:
+            current[config_item] = value[0]
+        else:
+            current.setdefault(config_item, value)
+
+
+class FortinetConfig:
+    def __init__(self, configuration: str):
+        self.configuration = self.parse_full_configuration(configuration)
+
+    @property
+    def hostname(self):
+        # Single-vdom: system global at top level
+        # Multi-vdom:  system global under 'global'
+        return (
+            self.configuration.get('system global', {}).get('hostname', '') or
+            self.configuration.get('global', {}).get('system global', {}).get('hostname', '')
+        )
+
+    @property
+    def management_ip(self):
+        for path in [
+            self.configuration.get('system interface', {}),
+            self.configuration.get('global', {}).get('system interface', {}),
+        ]:
+            for key in ('mgmt1', 'mgmt'):
+                ip = path.get(key, {}).get('ip')
+                if ip:
+                    return ip.split(' ')[0]
+        return 'None'
+
+    @property
+    def address_objects(self):
+        return self.configuration.get('firewall address', {})
+
+    @property
+    def firewall_rules(self):
+        return self.configuration.get('firewall policy', {})
+
+    @property
+    def interfaces(self):
+        ifaces = self.configuration.get('system interface', {})
+        if not ifaces:
+            ifaces = self.configuration.get('global', {}).get('system interface', {})
+        return [k for k, _ in ifaces.items()]
+
+    @property
+    def json(self):
+        return json.dumps(self.configuration)
+
+    @staticmethod
+    def parse_set_command_into_value(set_command: str):
+        m = re.search(r'(set )([\w-]*\s)([\S ]*)', set_command)
+        return (m.group(2).strip(), m.group(3).strip())
+
+    def parse_full_configuration(self, cfg: str):
+        '''
+        Parses both single-vdom and multi-vdom FortiGate configs.
+
+        Multi-vdom configs use `config vdom` as a block separator between each
+        vdom's configuration. We detect this and merge all vdoms' data into a
+        single flat dictionary so the rest of the assessment logic works unchanged.
+        '''
+        cleaned_lines = [_clean_line(l) for l in cfg]
+
+        # Detect multi-vdom: `config vdom` appears more than once
+        vdom_section_count = sum(1 for l in cleaned_lines if l == 'config vdom')
+        if vdom_section_count > 1:
+            return self._parse_multivdom(cleaned_lines)
+        return self._parse_flat(cleaned_lines)
+
+    def _parse_flat(self, lines):
+        '''Parse a single-vdom or global config section.'''
+        parsed = NestedDict()
+        indented_keys = []
+        for line in lines:
+            if not line:
+                continue
+            if line == 'end' or line == 'next':
+                if indented_keys:
+                    indented_keys.pop()
+                continue
+            if line.startswith('config '):
+                indented_keys.append(line[7:])
+                try:
+                    parsed.add_nested_key(parsed, indented_keys)
+                except (KeyError, TypeError):
+                    indented_keys.pop()
+            elif line.startswith('edit '):
+                indented_keys.append(line.replace('"', '')[5:])
+                try:
+                    parsed.add_nested_key(parsed, indented_keys)
+                except (KeyError, TypeError):
+                    indented_keys.pop()
+            elif line.startswith('set ') and indented_keys:
+                try:
+                    parsed.add_nested_value(indented_keys, line.replace('"', ''))
+                except (KeyError, TypeError, AttributeError):
+                    pass
+        return parsed
+
+    def _parse_multivdom(self, lines):
+        '''
+        Parse a multi-vdom config by splitting on `config vdom` boundaries,
+        then merging all vdom sections into a single flat result dict so the
+        existing assessment checks work without modification.
+
+        Each vdom segment looks like:
+            edit <vdom_name>
+            config firewall policy
+            ...
+            end
+            next
+
+        We strip the `edit` / `next` wrapper so the contents merge flat.
+        '''
+        merged = NestedDict()
+
+        # Split the line list into segments at each `config vdom` marker
+        segments = []
+        current = []
+        for line in lines:
+            if line == 'config vdom':
+                if current:
+                    segments.append(current)
+                current = []
+            else:
+                current.append(line)
+        if current:
+            segments.append(current)
+
+        for segment in segments:
+            # Strip leading `edit <vdom_name>` so the content is flat
+            stripped = []
+            i = 0
+            while i < len(segment):
+                line = segment[i]
+                if line.startswith('edit ') and i == 0:
+                    # Skip the edit <vdom_name> opener — its matching 'next' will be
+                    # treated as a normal end-of-block and is harmless
+                    i += 1
+                    continue
+                stripped.append(line)
+                i += 1
+            parsed = self._parse_flat(stripped)
+            self._deep_merge(merged, parsed)
+
+        return merged
+
+    @staticmethod
+    def _deep_merge(base: dict, overlay: dict):
+        '''Merge overlay into base in-place. Dicts are merged recursively.'''
+        for key, val in overlay.items():
+            if key in base and isinstance(base[key], dict) and isinstance(val, dict):
+                FortinetConfig._deep_merge(base[key], val)
+            else:
+                base[key] = val
+
+    def add_finding(self, finding_id: str, trigger: str):
+        self.findings.setdefault(finding_id, trigger)
+
+    def retrieve_service_group_values(self, group_name):
+        return self.configuration.get("firewall service group", {}).get(group_name, {}).get("member", "")

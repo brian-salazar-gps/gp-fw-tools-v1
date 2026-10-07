@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.pytest_cache/
+
+# Customer data / generated output — must never be committed.
+# These dirs hold uploaded configs and generated assessment workbooks,
+# which can contain customer IPs, hostnames, policy details, etc.
+backend/api/lib/palo/output/*
+backend/api/lib/fortinet/output/*
+backend/api/lib/asa/output/*
+backend/api/lib/workbook/output/*
+!backend/api/lib/palo/output/.gitkeep
+!backend/api/lib/fortinet/output/.gitkeep
+!backend/api/lib/asa/output/.gitkeep
+!backend/api/lib/workbook/output/.gitkeep
+
+# Secrets / environment
+.env
+*.env
+*.pem
+*.key
+
+# OS / editor cruft
+.DS_Store
+.vscode/
+.idea/

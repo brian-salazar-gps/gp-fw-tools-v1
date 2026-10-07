@@ -1,0 +1,188 @@
+{
+    "FIL_V01_001": {
+        "title": "Firewall Permit Rules Should Not Allow Any Service",
+        "severity": "High",
+        "summary": "If network filtering rules are not configured to restrict access to network services from only those hosts that require the access, then unauthorized access may be gained to those services covered in this finding. For a network edge device, this could lead to a remote attacker gaining access to network service. For an internal device this could lead a malicious user gaining unauthorized access to a service.\n\nConfiguring firewall permit rules that allow any service poses a significant security risk. Allowing unrestricted access to any service can expose the network to potential threats, unauthorized access, and data breaches. These overly permissive rules create vulnerabilities and may compromise network security.",
+        "recommendation": "To enhance security and prevent unauthorized access, it is strongly recommended to configure firewall permit rules that restrict access to specific, necessary services on the Fortigate device. Limiting the services allowed through firewall rules helps minimize the attack surface and maintain a strong security posture. Review and update firewall rules to ensure that they are configured to provide only the required access and no more, aligning with the principle of least privilege."
+      },      
+    "FIL_V01_002": {
+        "title": "Firewall Permit Rules Should Not Allow Any Source",
+        "severity": "Medium",
+        "summary": "If network filtering rules are not configured to restrict access to network services from only those hosts that require the access, then unauthorized access may be gained to those services covered in this finding. For a network edge device, this could lead to a remote attacker gaining access to network service. For an internal device this could lead a malicious user gaining unauthorized access to a service.\n\nConfiguring firewall permit rules that allow any source IP address poses a significant security risk. Allowing unrestricted access from any source increases the exposure to potential threats, unauthorized access, and security breaches. These overly permissive rules create vulnerabilities and may compromise network security.",
+        "recommendation": "To enhance security and prevent unauthorized access, it is strongly recommended to configure firewall permit rules that restrict access to specific, trusted source IP addresses on the Fortigate device. Implementing source-based access controls helps minimize the attack surface and maintain a strong security posture. Review and update firewall rules to ensure they are configured to allow access only from trusted and authorized sources, aligning with the principle of least privilege."
+      },      
+    "FIL_V01_003": {
+        "title": "Firewall Permit Rules Should Not Allow Any Destination",
+        "severity": "Medium",
+        "summary": "If network filtering rules are not configured to restrict access to network services from only those hosts that require the access, then unauthorized access may be gained to those services covered in this finding. For a network edge device, this could lead to a remote attacker gaining access to network service. For an internal device this could lead a malicious user gaining unauthorized access to a service.\n\nConfiguring firewall permit rules that allow any destination poses a significant security risk. Allowing unrestricted access to any destination IP address can expose the network to potential threats, unauthorized access, and security breaches. These overly permissive rules create vulnerabilities and may compromise network security.",
+        "recommendation": "To enhance security and prevent unauthorized access, it is strongly recommended to configure firewall permit rules that restrict access to specific, trusted destination IP addresses on the Fortigate device. Implementing destination-based access controls helps minimize the attack surface and maintain a strong security posture. Review and update firewall rules to ensure they are configured to allow access only to trusted and authorized destinations, aligning with the principle of least privilege."
+      },           
+    "FIL_V01_004": {
+        "title": "Firewall Rules Should Have Logging Enabled",
+        "severity": "Medium",
+        "summary": "Not enabling logging for firewall rules represents a missed opportunity to enhance network visibility and security monitoring. Firewall rule logging provides valuable information about network traffic and access attempts. Failure to enable logging may hinder incident detection, investigation, and security analysis.",
+        "recommendation": "To improve network security monitoring and incident response capabilities, it is recommended to enable logging for firewall rules on the Fortigate device. Ensure that logs capture relevant information about allowed and denied traffic, including source and destination addresses, ports, and action taken. Regularly review and analyze firewall logs to identify potential security incidents, unauthorized access attempts, or anomalies in network traffic."
+        },      
+    "FIL_V01_005": {
+        "title": "Firewall Rules Should Have A Description",
+        "severity": "Best Practice",
+        "summary": "Assigning descriptions to firewall rules is considered a best practice for network management and documentation. Descriptions help administrators identify the purpose and role of each rule, making it easier to understand and maintain the network's security policies. While not a security risk, lacking descriptions can lead to operational inefficiencies and difficulties in rule management.",
+        "recommendation": "As a best practice for improved network management, it is recommended to assign clear and meaningful descriptions to firewall rules on the Fortigate device. These descriptions should provide information about the purpose and intended use of each rule. Maintaining well-documented rules simplifies troubleshooting, auditing, and overall network management. Ensure that rule descriptions are regularly updated to accurately reflect the rules' functions and requirements."
+      },         
+    "FIL_V01_006": {
+        "title": "Firewall Rules Should Not Allow FTP",
+        "severity": "Critical",
+        "summary": "Configuring firewall rules that allow FTP (File Transfer Protocol) poses a significant security risk. FTP is an inherently insecure protocol, transmitting data and credentials in plaintext, making it susceptible to eavesdropping and data interception. Allowing FTP traffic can expose the network to potential security vulnerabilities and data breaches.",
+        "recommendation": "To enhance security and protect sensitive data, it is strongly recommended to configure firewall rules that block FTP traffic on the Fortigate device. Implement access control rules to deny FTP traffic, and consider using secure alternatives like SFTP (SSH File Transfer Protocol) or FTPS (FTP Secure) for file transfers. Review and update firewall rules to ensure that FTP is not allowed, reducing the risk of data exposure and unauthorized access."
+      },
+    "FIL_V01_007": {
+        "title": "Firewall Rules Should Not Allow Telnet",
+        "severity": "Critical",
+        "summary": "Configuring firewall rules that allow Telnet poses a significant security risk. Telnet is an insecure protocol that transmits data, including credentials, in plaintext, making it highly vulnerable to eavesdropping and unauthorized access. Allowing Telnet traffic can expose the network to potential security vulnerabilities and credential theft.",
+        "recommendation": "To enhance security and protect sensitive data, it is strongly recommended to configure firewall rules that block Telnet traffic on the Fortigate device. Implement access control rules to deny Telnet traffic and consider using secure alternatives like SSH (Secure Shell) for remote access and management. Review and update firewall rules to ensure that Telnet is not allowed, reducing the risk of data exposure and unauthorized access."
+      },                 
+    "FIL_V01_008": {
+        "title": "Firewall Rules Should Not Allow TFTP",
+        "severity": "Critical",
+        "summary": "Configuring firewall rules that allow TFTP (Trivial File Transfer Protocol) poses a significant security risk. TFTP is an insecure protocol that transmits data, including configuration files, in plaintext, making it highly vulnerable to eavesdropping and unauthorized access. Allowing TFTP traffic can expose the network to potential security vulnerabilities and data exposure.",
+        "recommendation": "To enhance security and protect sensitive data, it is strongly recommended to configure firewall rules that block TFTP traffic on the Fortigate device. Implement access control rules to deny TFTP traffic and consider using secure alternatives like SCP (Secure Copy Protocol) or SFTP (SSH File Transfer Protocol) for file transfers and configuration management. Review and update firewall rules to ensure that TFTP is not allowed, reducing the risk of data exposure and unauthorized access."
+      },
+      "FIL_V01_009": {
+        "title": "Filtering Rules Configured With 'Any' in Two Match Criteria",
+        "severity": "High",
+        "summary": "If network filtering rules are not configured to restrict access to network services from only those hosts that require the access, then unauthorized access may be gained to those services covered in this finding. For a network edge device, this could lead to a remote attacker gaining access to network service. For an internal device this could lead a malicious user gaining unauthorized access to a service. \n\nConfiguring filtering rules with 'Any' in two match criteria poses a significant security risk. Using 'Any' for both source and destination in a filtering rule means that any traffic can pass through, essentially bypassing the rule. This can lead to unauthorized access, data exposure, and network vulnerabilities, compromising network security.",
+        "recommendation": "To enhance network security and access control, it is strongly recommended to configure filtering rules with specific and meaningful source and destination criteria on the Fortigate device. Define precise match criteria for source and destination addresses to effectively filter traffic. Review and update filtering rules to ensure that 'Any' is not used for both source and destination, maintaining strict access controls and minimizing security risks."
+      },          
+      "FIL_V01_010": {
+        "title": "Filtering Rules Configured With 'Any' in Three or More Match Criteria",
+        "severity": "Critical",
+        "summary": "If network filtering rules are not configured to restrict access to network services from only those hosts that require the access, then unauthorized access may be gained to those services covered in this finding. For a network edge device, this could lead to a remote attacker gaining access to network service. For an internal device this could lead a malicious user gaining unauthorized access to a service.\n\nConfiguring filtering rules with 'Any' in three or more match criteria poses a significant security risk. Using 'Any' for multiple match criteria essentially creates overly permissive rules that allow any traffic to pass through, bypassing the intended filtering. This can lead to unauthorized access, data exposure, and significant network vulnerabilities, compromising network security.",
+        "recommendation": "To enhance network security and access control, it is strongly recommended to configure filtering rules with specific and meaningful criteria for match conditions on the Fortigate device. Avoid using 'Any' in three or more match criteria, as this can create overly permissive rules. Define precise criteria for source, destination, services, and other conditions as needed to effectively filter traffic. Review and update filtering rules to ensure that 'Any' is not used excessively, maintaining strict access controls and minimizing security risks."
+      },          
+      "FIL_V01_011": {
+        "title": "Firewall Rule Should Define A Source Interface",
+        "severity": "Low",
+        "summary": "Without specifying a source interface, the rule can potentially apply to any traffic source, creating unintended access paths and security vulnerabilities. Properly defining the source interface is essential for controlling traffic and maintaining network security.",
+        "recommendation": "To enhance network security and access control, it is strongly recommended to define a source interface in every firewall rule on the Fortigate device. Specify the source interface to ensure that the rule applies only to traffic originating from a specific network or interface. Review and update firewall rules to include source interface definitions, reducing the risk of unauthorized access and potential security breaches."
+      },          
+      "FIL_V01_012": {
+        "title": "Firewall Rule Should Define A Destination Interface",
+        "severity": "Low",
+        "summary": "Without specifying a destination interface, the rule can potentially apply to any traffic destination, creating unintended access paths and security vulnerabilities. Properly defining the destination interface is essential for controlling traffic and maintaining network security.",
+        "recommendation": "To enhance network security and access control, it is strongly recommended to define a destination interface in every firewall rule on the Fortigate device. Specify the destination interface to ensure that the rule applies only to traffic directed toward a specific network or interface. Review and update firewall rules to include destination interface definitions, reducing the risk of unauthorized access and potential security breaches."
+      },          
+      "FIL_V01_013": {
+        "title": "Firewall Rule Should Be Configured With A Name",
+        "severity": "Best Practice",
+        "summary": "Assigning names to firewall rules is considered a best practice for network management and documentation. Rule names provide administrators with a clear and meaningful way to identify and understand the purpose and function of each rule. While not a security risk, lacking rule names can lead to operational inefficiencies and difficulties in rule management.",
+        "recommendation": "As a best practice for improved network management, it is recommended to assign descriptive and meaningful names to firewall rules on the Fortigate device. These names should provide information about the intended use and significance of each rule. Well-documented rule names simplify troubleshooting, auditing, and overall network management. Ensure that rule names are regularly updated to accurately reflect the rules' functions and requirements."
+      },          
+      "FIL_V01_014": {
+        "title": "Permit Rules Should Have UTM Enabled",
+        "severity": "Medium",
+        "summary": "Enabling Unified Threat Management (UTM) for permit rules is considered a best practice for network security. UTM features provide enhanced threat protection, content filtering, and security monitoring. Neglecting to enable UTM for permit rules may reduce the device's ability to detect and mitigate threats effectively.\n\nFortiOS supports flow-based and proxy-based inspection in firewall policies. You can select the inspection mode when configuring a policy.  Flow-based inspection takes a snapshot of content packets and uses pattern matching to identify security threats in the content.  Proxy-based inspection reconstructs content that passes through the FortiGate and inspects the content for security threats.\n\nCertain security profiles allows users to display flow-based or proxy-based feature sets.",
+        "recommendation": "As a best practice for improved network security, it is recommended to enable UTM features for permit rules on the Fortigate device. Utilize UTM functionalities such as antivirus scanning, intrusion prevention, application control, and web filtering to enhance threat protection and content filtering. Regularly review and update permit rules to ensure that UTM is enabled where appropriate, maximizing network security and threat detection capabilities."
+      },          
+      "FIL_V01_015": {
+        "title": "Permit Rules Should Utilize An Antivirus Profile",
+        "severity": "Medium",
+        "summary": "FortiOS offers the unique ability to implement both flow-based and proxy-based antivirus concurrently, depending on the traffic type, users, and locations. Flow-based antivirus offers higher throughput performance.\n\nFortiOS includes two preloaded antivirus profiles:\n    default\n    wifi-default\n\nYou can customize these profiles, or you can create your own to inspect certain protocols, remove viruses, analyze suspicious files with FortiSandbox, and apply botnet protection to network traffic. Once configured, you can add the antivirus profile to a firewall policy.\n\nUtilizing an antivirus profile for permit rules is considered a best practice for network security. Antivirus profiles provide an additional layer of threat protection by scanning traffic for malware and viruses. Failing to use an antivirus profile in permit rules may leave the network more vulnerable to malicious content and threats.\n\nhttps://docs.fortinet.com/document/fortigate/7.4.1/administration-guide/836396/antivirus",
+        "recommendation": "As a best practice for improved network security, it is recommended to utilize antivirus profiles in permit rules on the Fortigate device. Configure and apply antivirus profiles to permit rules to ensure that traffic is scanned for malware and viruses. Regularly review and update permit rules to incorporate antivirus profiles where necessary, enhancing the network's protection against malicious content and threats."
+      },          
+      "FIL_V01_016": {
+        "title": "Permit Rules Should Utilize An IPS Sensor",
+        "severity": "Medium",
+        "summary": "Intrusion Prevention System (IPS) detects network attacks and prevents threats from compromising the network, including protected devices. IPS can be in the form of a standalone appliance, or part of the feature set of a Next Generation Firewall (NGFW), such as FortiGate. IPS utilizes signatures, protocol decoders, heuristics (or behavioral monitoring), threat intelligence (such as FortiGuard Labs), and advanced threat detection in order to prevent exploitation of known and unknown zero-day threats. FortiGate IPS is even capable of performing deep packet inspection to scan encrypted payloads in order to detect and prevent threats from attackers.\n\nNetworks and devices are often exploited through vulnerabilities. Software vulnerabilities are one such example where a bug or inherent weakness in the code provides attackers an opportunity to gain access to the software. More severe vulnerabilities allow unauthorized access, data leakage, and execution of malicious code. Exploitation of these vulnerabilities can cause damage to the machine and infect others. While the best solution is to patch vulnerabilities as soon as patches are available, IPS signatures offer a solution to detect and block exploitation of many vulnerabilities before they enter the network.\n\nhttps://docs.fortinet.com/document/fortigate/7.4.1/administration-guide/565562/intrusion-prevention",
+        "recommendation": "As a best practice for improved network security, it is recommended to utilize IPS sensors in permit rules on the Fortigate device. Configure and apply IPS sensors to permit rules to enhance threat detection and prevention. Regularly review and update permit rules to incorporate IPS sensors where necessary, bolstering the network's protection against intrusion attempts and security vulnerabilities."
+      },          
+      "FIL_V01_017": {
+        "title": "Permit Rules Should Utilize A File Filter Profile",
+        "severity": "Low",
+        "summary": "A file filter can be configured to control the flow of different types of files passing through FortiGate. This is done by setting up rules that specify which file types are allowed or blocked. The file filter can be applied directly to firewall policies and supports various traffic protocols in proxy or flow mode. The feature set setting (proxy or flow) in the file filter profile must match the inspection mode setting (proxy or flow) in the associated firewall policy. For example, a flow-based file filter profile must be used with a flow-based firewall policy.\n\nUtilizing a file filter profile for permit rules is considered a best practice for network security. File filter profiles help control and monitor file transfers and ensure that only safe and authorized files are allowed through the network. Failing to use a file filter profile in permit rules may expose the network to potential risks associated with unsafe or unauthorized file transfers.\n\nhttps://docs.fortinet.com/document/fortigate/7.4.1/administration-guide/984084/file-filter",
+        "recommendation": "As a best practice for improved network security, it is recommended to utilize file filter profiles in permit rules on the Fortigate device. Configure and apply file filter profiles to permit rules to control and monitor file transfers. Regularly review and update permit rules to incorporate file filter profiles where necessary, ensuring that only safe and authorized files are allowed through the network and mitigating potential security risks."
+      },          
+      "FIL_V01_018": {
+        "title": "Permit Rules Destined to a WAN Interface Should Utilize a Web Filter Profile",
+        "severity": "Medium",
+        "summary": "Web filtering restricts or controls user access to web resources and can be applied to firewall policies using either policy-based or profile-based NGFW mode.  In FortiOS, there are three main components of web filtering:  Web content filter: blocks web pages containing words or patterns that you specify.  URL filter: uses URLs and URL patterns to block or exempt web pages from specific sources, or block malicious URLs discovered by FortiSandbox. FortiGuard Web Filtering service: provides many additional categories you can use to filter web traffic.\n\nThese components interact with each other to provide maximum control over what users on your network can view and protect your network from many internet content threats.\n\nUtilizing a web filter profile for permit rules destined to a WAN (Wide Area Network) interface is considered a best practice for network security. Web filter profiles help control and monitor web traffic, ensuring that only safe and authorized content is accessed from the WAN interface. Failing to use a web filter profile in permit rules may expose the network to potential risks associated with unsafe web content.\n\nhttps://docs.fortinet.com/document/fortigate/7.4.1/administration-guide/833698/web-filter",
+        "recommendation": "As a best practice for improved network security, it is recommended to utilize web filter profiles in permit rules that are destined to a WAN interface on the Fortigate device. Configure and apply web filter profiles to these rules to control and monitor web traffic. Regularly review and update permit rules to incorporate web filter profiles, ensuring that only safe and authorized web content is accessed from the WAN interface and mitigating potential security risks."
+      },          
+      "FIL_V01_019": {
+        "title": "Firewall Policy Should Block QUIC",
+        "severity": "Medium",
+        "summary": "QUIC is a transport layer protocol that has been developed by Google and even when it started to be implemented in 2013, is still in an experimental stage. This protocol was designed to replace TLS/SSL providing multiplexed connections between two endpoints over port UDP/ 443.\n\nThe main goal of this protocol is to optimize connection-oriented web applications currently using TCP and reduce transport latency avoiding congestion. However, due to the protocol is still in an experimental stage, it is not supported by Fortinet and causes some issues when SSL inspection profiles are needed to block specific websites or applications provided by Google itself.\n\nhttps://community.fortinet.com/t5/FortiGate/Technical-Note-Disabling-Blocking-QUIC-Protocol-to-force-Google/ta-p/191657?externalId=FD36529",
+        "recommendation": "UDP/443 must be blocked in the FortiGate from LAN network to Internet to force the Google Chrome web browsers to use TLS/SSL.\n\nFor improved security and network control, it is recommended to configure your FortiGate firewall policy to block QUIC traffic. Create a firewall rule that denies or drops QUIC packets or traffic originating from UDP port 443, which is commonly associated with QUIC. Regularly review and update your firewall policies to ensure that QUIC traffic is effectively blocked and does not pose security risks."
+      },          
+      "FIL_V01_020": {
+        "title": "Firewall Policy Should Block Tor-Exit.Node",
+        "severity": "Medium",
+        "summary": "The Tor network allows users to browse the Internet anonymously by bouncing traffic around a distributed network of relays located around the world.  A Tor exit node, short for \"The Onion Router exit node,\" is the final hop in the Tor network through which internet traffic emerges before reaching its final destination.\n\nTor is a privacy-focused network that routes data through multiple layers of encryption and a series of intermediate nodes to obfuscate the source and destination of internet traffic. The exit node is the last node in this chain and plays a crucial role in decrypting the data and forwarding it to its ultimate destination on the open internet.\n\nUsers running Tor exit nodes provide a means for individuals to access the internet anonymously, but this also makes exit nodes a potential point of concern for network administrators and security, as they can be used for both legitimate and malicious activities.",
+        "recommendation": "GuidePoint Security recommends configuring policies to block incoming traffic from known Tor exit nodes to prevent malicious reconnaissance and exploit attempts.  Fortinet has a built-in internet service that can be used called \"Tor-Exit.Node\"."
+      },          
+      "FIL_V01_021": {
+        "title": "Firewall Policy Should Block Tor-Relay.Node",
+        "severity": "Medium",
+        "summary": "A Tor relay is a network node that participates in the Tor network, which is designed to provide anonymity and privacy for internet users. Tor relays help route internet traffic through a series of encrypted connections, making it difficult to trace the source and destination of data. ",
+        "recommendation": "GuidePoint Security recommends configuring policies to block incoming traffic from known Tor relay nodes to prevent malicious reconnaissance and exploit attempts.  Fortinet has a built-in internet service that can be used called \"Tor-Exit.Relay\"."
+      },          
+      "FIL_V01_022": {
+        "title": "Firewall Policy Should Block Censys-Scanner",
+        "severity": "Medium",
+        "summary": "Censys Scanner is a network scanning tool and service that is used for discovering and analyzing devices, servers, and other network assets on the internet. It provides comprehensive and up-to-date information about various aspects of internet-connected devices, such as open ports, services, protocols, SSL certificates, and more. Censys Scanner is commonly used by security professionals, researchers, threat-actors, and organizations to assess a network's security, identify vulnerabilities, and gain insights into their online footprint. The service is known for its extensive data collection and searching capabilities.",
+        "recommendation": "GuidePoint Security recommends configuring policies to block incoming traffic from the Censys-Scanner to prevent malicious reconnaissance and exploit attempts.  Fortinet has a built-in internet service that can be used called \"Censys-Scanner\"."
+      },          
+      "FIL_V01_023": {
+        "title": "Firewall Policy Should Block Shodan-Scanner",
+        "severity": "Medium",
+        "summary": "A Shodan Scanner is a network scanning tool and service that is designed to discover and catalog internet-connected devices and systems. It is commonly used by security professionals, researchers, threat-actors, and organizations to find and assess devices, services, and vulnerabilities on the internet. Shodan Scanner collects and indexes data about open ports, banners, service information, and other details from a wide range of devices and services. This information can be used to evaluate the security of networks and identify potential vulnerabilities. Shodan Scanner is particularly known for its extensive capabilities in IoT device discovery and analysis.",
+        "recommendation": "GuidePoint Security recommends configuring policies to block incoming traffic from the Shodan-Scanner to prevent malicious reconnaissance and exploit attempts.  Fortinet has a built-in internet service that can be used called \"Shodan-Scanner\"."
+      },          
+      "FIL_V01_024": {
+        "title": "Firewall Should Block Inbound Traffic from Malicious.Server",
+        "severity": "Medium",
+        "summary": "Blocking inbound traffic from a known malicious server is critical for network security. Malicious servers can pose serious threats to your network, and allowing traffic from such sources can lead to vulnerabilities and security breaches. Blocking this traffic helps protect your network from potential threats.",
+        "recommendation": "To enhance network security, it is strongly recommended to configure your FortiGate firewall to block all inbound traffic originating from the known malicious server's IP address or range. Fortiguard has a built-in Internet service that can be used called \"Malicious.Server\""
+      },
+      "FIL_V01_025": {
+        "title": "Outbound Rules Should Have an SSL/SSH Inspection Profile Configured",
+        "severity": "Medium",
+        "summary": "Configuring SSL/SSH inspection profiles for outbound traffic is important for enhancing security and monitoring encrypted communications. SSL and SSH are commonly used for secure connections, but they can also be exploited for malicious activities. Inspection profiles allow for deep packet inspection and provide visibility into encrypted traffic for security and compliance purposes.",
+        "recommendation": "For improved security and visibility into outbound traffic, it is recommended to configure SSL/SSH inspection profiles for outbound firewall rules on FortiGate. These profiles enable the inspection of SSL and SSH traffic, helping to identify and mitigate security threats and ensuring compliance with security policies. Regularly update and fine-tune the inspection profiles to adapt to evolving security requirements."
+      },
+      "FIL_V01_026": {
+        "title": "Deny Rules Should Not Have UTM Profiles Configured",
+        "severity": "Best Practice",
+        "summary": "Configuring UTM (Unified Threat Management) profiles serves no purpose.  Rules that deny traffic never apply application layer checks and therefor configuring deny rules with UTM profiles only adds administrative overhead and clutter to the rulebase.",
+        "recommendation": "It is recommended not to configure UTM profiles for deny rules in your FortiGate firewall policies. Deny rules primarily block traffic. Use UTM profiles for allow rules and traffic that requires application layer inspection."
+      },
+      "FIL_V01_027": {
+        "title": "Filtering Rule Allows HTTP To A Specified Destination.",
+        "severity": "Best Practice",
+        "summary": "Allowing HTTP traffic to a specific destination can pose security risks if not properly controlled. Access to web services should be carefully managed to prevent unauthorized access and potential security breaches. Allowing HTTP traffic to a specific destination without proper restrictions can expose your network to vulnerabilities.",
+        "recommendation": "For enhanced security and access control, it is strongly recommended to configure your FortiGate firewall policies to deny or restrict HTTP traffic to the specific destination in question. Create appropriate firewall rules that explicitly deny HTTP traffic to this destination and implement access controls based on your security policies. Regularly review and update your firewall policies to ensure that HTTP access is appropriately controlled.  The secure HTTPS alternative should be used instead."
+      },
+      "FIL_V01_028": {
+        "title": "Filtering Rule Is Disabled",
+        "severity": "Best Practice",
+        "summary": "A disabled filtering rule can lead to security gaps and may result in unexpected traffic handling. Filtering rules are essential for controlling network traffic and enforcing security policies. When a filtering rule is disabled, it is not effective in regulating the designated traffic flows, which can impact network security.",
+        "recommendation": "To maintain consistent security and network control, it is recommended to review and enable filtering rules that are essential for your security policies. Ensure that filtering rules are properly configured and activated to enforce access controls and security measures effectively. Regularly audit and monitor filtering rules to align with your security requirements.  Remove unused rules that are disabled."
+      },
+      "FIL_V01_029": {
+        "title": "Temporary Rule Configured",
+        "severity": "Best Practice",
+        "summary": "The presence of temporary rules in firewall configurations may indicate inefficient rule management and pose risks to network security. Temporary rules are often used for short-term purposes but can be overlooked and remain active longer than intended. Inadequate management of temporary rules may lead to security oversights or unintended access.",
+        "recommendation": "For optimal security and rule management, it is recommended to regularly review and assess the necessity of temporary rules in your FortiGate firewall configurations. Temporarily needed rules should be documented, and their expiration dates or conditions should be clearly defined. Remove or disable temporary rules when they are no longer needed to prevent security gaps and maintain efficient rule management."
+      },
+      "FIL_V01_030": {
+        "title": "Firewall Policy Should Restrict Inbound RFC1918 Traffic",
+        "severity": "High",
+        "summary": "Restricting inbound RFC1918 traffic is essential for network security. RFC1918 addresses are private IP addresses typically used within internal networks. Allowing inbound traffic from RFC1918 addresses can lead to unauthorized access, security breaches, and potential security incidents. Restricting this traffic is crucial to prevent unauthorized access and enhance security.",
+        "recommendation": "For improved security and access control, it is strongly recommended to configure your FortiGate firewall policies to restrict inbound RFC1918 traffic. Create firewall rules that explicitly deny or restrict incoming connections from RFC1918 IP ranges. Regularly review and update your firewall policies to ensure that inbound RFC1918 traffic is effectively restricted, preventing potential security risks."
+      },
+      "FIL_V01_031": {
+        "title": "Firewall Policy Should Restrict RFC1918 Sourced Traffic Inbound",
+        "severity": "High",
+        "summary": "Restricting inbound traffic sourced from RFC1918 addresses is crucial for network security. RFC1918 addresses are private IP addresses commonly used within internal networks. Allowing inbound traffic from RFC1918 addresses can lead to unauthorized access, security breaches, and potential security incidents. Restricting this traffic helps prevent unauthorized access and enhances security.",
+        "recommendation": "For improved security and access control, it is strongly recommended to configure your FortiGate firewall policies to restrict inbound traffic sourced from RFC1918 addresses. Create firewall rules that explicitly deny or restrict incoming connections originating from RFC1918 IP ranges. Regularly review and update your firewall policies to ensure that RFC1918 sourced traffic is effectively restricted, preventing potential security risks."
+      }
+}
