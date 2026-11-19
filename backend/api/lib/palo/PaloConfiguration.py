@@ -270,6 +270,59 @@ class PaloConfiguration(NetworkingFunctions):
                 }
         return address_objects
 
+    def get_device_group_service_objects(self, device_group: str) -> dict:
+        '''
+        Returns service objects scoped to a device-group, keyed by name:
+        {name: {'protocol': 'tcp'|'udp', 'port': str, 'value': 'tcp:443'}}.
+
+        value is a normalized "<protocol>:<port>" string (matching the
+        boss's FW_ASSESSMENT_Workbook_Sample.xlsx's Duplicate Service
+        Objects sheet's DUPLICATED VALUE format, e.g. 'udp:5060'),
+        suitable for duplicate-detection the same way
+        get_device_group_address_objects' 'value' field is used.
+        '''
+        service_objects = {}
+        for service in self.configuration.findall(
+            f"devices/entry/device-group/entry[@name='{device_group}']/service/entry"
+        ):
+            result = self._parse_service_element(service)
+            if result:
+                service_objects[service.attrib['name']] = result
+        return service_objects
+
+    def get_service_objects(self, vsys='vsys1') -> dict:
+        '''
+        vsys-scoped equivalent of get_device_group_service_objects, for
+        standalone firewalls. Falls back to a flat search if the vsys path
+        is empty (device-state exports have no <vsys> wrapper - same
+        fallback pattern as get_address_objects).
+        '''
+        service_entries = self.configuration.findall(f".//vsys/entry[@name='{vsys}']/service/entry")
+        if not service_entries:
+            service_entries = self.configuration.findall(".//service/entry")
+
+        service_objects = {}
+        for service in service_entries:
+            result = self._parse_service_element(service)
+            if result:
+                service_objects[service.attrib['name']] = result
+        return service_objects
+
+    def _parse_service_element(self, service: ET.Element):
+        '''Extracts {'protocol', 'port', 'value'} from a <service><entry> XML element. Returns None if unresolvable.'''
+        protocol_node = service.find('protocol')
+        if protocol_node is None:
+            return None
+        for proto in ('tcp', 'udp'):
+            proto_node = protocol_node.find(proto)
+            if proto_node is None:
+                continue
+            port_node = proto_node.find('port')
+            if port_node is None or not port_node.text:
+                continue
+            return {'protocol': proto, 'port': port_node.text, 'value': f"{proto}:{port_node.text}"}
+        return None
+
     def get_device_group_address_groups(self, device_group: str) -> dict:
         '''Returns static address groups scoped to a device-group.'''
         groups = {}
@@ -381,10 +434,22 @@ class PaloConfiguration(NetworkingFunctions):
                 value: str
             }
         }
+
+        Falls back to a flat (non-vsys-scoped) search if the vsys path is
+        empty - device-state exports' sp-config.xml has no <vsys> wrapper
+        around its <address> entries (same fallback pattern as
+        get_security_rules/get_decryption_rules).
         '''
+        address_entries = self.configuration.findall(f".//vsys/entry[@name='{vsys}']/address/entry")
+        if not address_entries:
+            address_entries = self.configuration.findall(".//address/entry")
+
         address_objects = {}
-        for address in self.configuration.findall(f".//vsys/entry[@name='{vsys}']/address/entry"):
-            object_type, value = self.get_address_object_value(address.attrib['name'])
+        for address in address_entries:
+            result = self._parse_address_element(address)
+            if not result:
+                continue
+            object_type, value = result
             address_objects[address.attrib['name']] = {
                 'object_type': object_type,
                 'value': value,
@@ -505,6 +570,21 @@ class PaloConfiguration(NetworkingFunctions):
             'description': xml_rule_entity.find('description').text if xml_rule_entity.find('description') is not None else '',
             'tags': [tag.text for tag in xml_rule_entity.findall('tag/member')],
             'profile_setting': self.parse_profile_settings(xml_rule_entity.find('profile-setting')),
+            # Populated from the rule element's loc="<device-group>" attribute,
+            # present on every rule in a firewall's MERGED/effective config
+            # (e.g. a device-state export's sp-config.xml) to record which
+            # device-group originally authored it. Empty for configs that
+            # don't carry this attribute (standalone firewall configs, or
+            # rules read directly from a device-group's own pre/post-rulebase
+            # in a raw Panorama export, where the scope is implied by the XML
+            # path instead - callers with that context, e.g.
+            # PaloPanoramaSplitter.get_device_group_rules, set this explicitly).
+            'device_group': xml_rule_entity.attrib.get('loc', ''),
+            # Hostnames of firewalls this rule's device_group applies to.
+            # Left empty here - populated by a caller that has the Panorama
+            # device-group hierarchy + serial-to-hostname mapping on hand
+            # (see PaloPanoramaSplitter.annotate_rules_with_applicable_firewalls).
+            'applicable_firewalls': [],
             'findings': []
         }
 

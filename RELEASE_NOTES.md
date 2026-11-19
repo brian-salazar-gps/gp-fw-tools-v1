@@ -91,4 +91,4 @@ The assessment engine is based on original work by Zachary Cook. This release ex
 
 ---
 
-*GuidePoint Security — Internal Use Only*
+*GuidePoint Security*

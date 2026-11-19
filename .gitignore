@@ -17,6 +17,11 @@ backend/api/lib/workbook/output/*
 !backend/api/lib/asa/output/.gitkeep
 !backend/api/lib/workbook/output/.gitkeep
 
+# PAN-OS CVE lookup cache — regenerated automatically on first use,
+# no need to version it.
+backend/api/lib/palo/cve_cache/*
+!backend/api/lib/palo/cve_cache/.gitkeep
+
 # Secrets / environment
 .env
 *.env
@@ -27,3 +32,10 @@ backend/api/lib/workbook/output/*
 .DS_Store
 .vscode/
 .idea/
+
+# Standalone build artifacts (rebuildable from packaging/*.sh + .spec;
+# large/binary, never commit built executables or zips)
+packaging/build/
+packaging/dist/
+packaging/release/
+packaging/.build-venv/

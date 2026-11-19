@@ -26,6 +26,36 @@ class PaloAuditConfiguration(PaloConfiguration):
             return xml_string
         min_indent = min(indents)
         return xml_string.replace(' '*min_indent+'<', '<')
+
+    @staticmethod
+    def _is_alert_only_profile(name: str) -> bool:
+        '''
+        Security-profile checks below should not flag profiles that are intentionally
+        configured as "alert only" for a specific, approved use case (e.g. a profile
+        named "Alert-Only-AV" or "AV-Alert-Only" built on purpose to only log/alert
+        rather than block). These are excluded by name pattern rather than a
+        constructor flag, consistent with the existing IronSkillet naming convention
+        (Outbound-*/Inbound-*/Internal-*/Alert-Only-*) used by CFG_V01_019-025.
+        '''
+        if not name:
+            return False
+        return re.search(r'alert[\s_-]*only', name, re.IGNORECASE) is not None
+
+    @staticmethod
+    def _profile_rule_action(action_element: ET.Element):
+        '''
+        Vulnerability/Anti-Spyware profile rules encode their action as a nested,
+        self-closing child tag (e.g. <action><reset-both/></action>) rather than
+        plain text. Returns the child tag name if present, otherwise the element's
+        own text (covers the plain-text action fields used elsewhere, e.g. AV
+        decoder actions and DNS Security category actions).
+        '''
+        if action_element is None:
+            return None
+        children = list(action_element)
+        if children:
+            return children[0].tag
+        return action_element.text
     
     def run_all_cfg_checks(self):
         methods = [getattr(self, name) for name in dir(self)]
@@ -1234,4 +1264,241 @@ class PaloAuditConfiguration(PaloConfiguration):
         if path_monitoring_destination is None or link_monitoring is None:
             self.add_cfg_finding(finding_id, finding_verification)
             return True   
+        return False
+
+    def CFG_V01_073(self):
+        '''
+        Checks that every Antivirus profile's decoder entries (action/wildfire-action/mlav-action)
+        are set to "reset-both" for all signature actions, including the WildFire inline ML action.
+        Profiles identified as "alert only" by name (e.g. Alert-Only-AV) are intentionally excluded,
+        since these are typically built for specific use cases that are not meant to block traffic.
+        '''
+        finding_id = 'CFG_V01_073'
+        finding_verification = PaloConfiguration._xml_to_string(self.configuration.find(".//profiles/virus"))
+        av_profiles = [profile for profile in self.configuration.findall(".//profiles/virus/entry")]
+        required_action_tags = ['action', 'wildfire-action', 'mlav-action']
+        for profile in av_profiles:
+            if self._is_alert_only_profile(profile.attrib.get('name', '')):
+                continue
+            for decoder in profile.findall('decoder/entry'):
+                for tag in required_action_tags:
+                    action_element = decoder.find(tag)
+                    if action_element is None or action_element.text != 'reset-both':
+                        self.add_cfg_finding(finding_id, finding_verification)
+                        return True
+        return False
+
+    def CFG_V01_075(self):
+        '''
+        Checks that every Antivirus profile has WildFire Inline ML Models enabled (mlav-policy-action
+        set to "enable") rather than disabled or alert-only. Profiles identified as "alert only" by
+        name are excluded.
+        '''
+        finding_id = 'CFG_V01_075'
+        finding_verification = PaloConfiguration._xml_to_string(self.configuration.find(".//profiles/virus"))
+        av_profiles = [profile for profile in self.configuration.findall(".//profiles/virus/entry")]
+        for profile in av_profiles:
+            if self._is_alert_only_profile(profile.attrib.get('name', '')):
+                continue
+            mlav_models = profile.findall('mlav-engine-filebased-enabled/entry')
+            if len(mlav_models) < 1:
+                self.add_cfg_finding(finding_id, finding_verification)
+                return True
+            for model in mlav_models:
+                action = model.find('mlav-policy-action')
+                if action is None or action.text != 'enable':
+                    self.add_cfg_finding(finding_id, finding_verification)
+                    return True
+        return False
+
+    def CFG_V01_076(self):
+        '''
+        Checks that every Anti-Spyware profile's critical/high/medium severity rules are configured
+        with an action of "reset-both". Profiles identified as "alert only" by name are excluded.
+        '''
+        finding_id = 'CFG_V01_076'
+        finding_verification = PaloConfiguration._xml_to_string(self.configuration.find(".//profiles/spyware"))
+        spyware_profiles = [profile for profile in self.configuration.findall(".//profiles/spyware/entry")]
+        target_severities = ['critical', 'high', 'medium']
+        for profile in spyware_profiles:
+            if self._is_alert_only_profile(profile.attrib.get('name', '')):
+                continue
+            for rule in profile.findall('rules/entry'):
+                severities = [member.text for member in rule.findall('severity/member')]
+                if not any(sev in target_severities for sev in severities):
+                    continue
+                action = self._profile_rule_action(rule.find('action'))
+                if action != 'reset-both':
+                    self.add_cfg_finding(finding_id, finding_verification)
+                    return True
+        return False
+
+    def CFG_V01_077(self):
+        '''
+        Checks that every Anti-Spyware profile has Inline Cloud Analysis enabled (cloud-inline-analysis
+        set to "yes") and that all inline cloud analysis models (mica-engine-spyware-enabled) have an
+        action of "reset-both". Profiles identified as "alert only" by name are excluded.
+        '''
+        finding_id = 'CFG_V01_077'
+        finding_verification = PaloConfiguration._xml_to_string(self.configuration.find(".//profiles/spyware"))
+        spyware_profiles = [profile for profile in self.configuration.findall(".//profiles/spyware/entry")]
+        for profile in spyware_profiles:
+            if self._is_alert_only_profile(profile.attrib.get('name', '')):
+                continue
+            cloud_inline_analysis = profile.find('cloud-inline-analysis')
+            if cloud_inline_analysis is None or cloud_inline_analysis.text != 'yes':
+                self.add_cfg_finding(finding_id, finding_verification)
+                return True
+            inline_models = profile.findall('mica-engine-spyware-enabled/entry')
+            if len(inline_models) < 1:
+                self.add_cfg_finding(finding_id, finding_verification)
+                return True
+            for model in inline_models:
+                action = model.find('inline-policy-action')
+                if action is None or action.text != 'reset-both':
+                    self.add_cfg_finding(finding_id, finding_verification)
+                    return True
+        return False
+
+    def CFG_V01_078(self):
+        '''
+        Checks that every Anti-Spyware profile's DNS Security categories are all set to an action of
+        "sinkhole". Profiles identified as "alert only" by name are excluded.
+        '''
+        finding_id = 'CFG_V01_078'
+        finding_verification = PaloConfiguration._xml_to_string(self.configuration.find(".//profiles/spyware"))
+        spyware_profiles = [profile for profile in self.configuration.findall(".//profiles/spyware/entry")]
+        for profile in spyware_profiles:
+            if self._is_alert_only_profile(profile.attrib.get('name', '')):
+                continue
+            dns_categories = profile.findall('botnet-domains/dns-security-categories/entry')
+            if len(dns_categories) < 1:
+                self.add_cfg_finding(finding_id, finding_verification)
+                return True
+            for category in dns_categories:
+                action = category.find('action')
+                if action is None or action.text != 'sinkhole':
+                    self.add_cfg_finding(finding_id, finding_verification)
+                    return True
+        return False
+
+    def CFG_V01_079(self):
+        '''
+        Checks that every Vulnerability Protection profile's critical/high/medium severity rules are
+        configured with an action of "reset-both". Profiles identified as "alert only" by name are
+        excluded.
+        '''
+        finding_id = 'CFG_V01_079'
+        finding_verification = PaloConfiguration._xml_to_string(self.configuration.find(".//profiles/vulnerability"))
+        vuln_profiles = [profile for profile in self.configuration.findall(".//profiles/vulnerability/entry")]
+        target_severities = ['critical', 'high', 'medium']
+        for profile in vuln_profiles:
+            if self._is_alert_only_profile(profile.attrib.get('name', '')):
+                continue
+            for rule in profile.findall('rules/entry'):
+                severities = [member.text for member in rule.findall('severity/member')]
+                if not any(sev in target_severities for sev in severities):
+                    continue
+                action = self._profile_rule_action(rule.find('action'))
+                if action != 'reset-both':
+                    self.add_cfg_finding(finding_id, finding_verification)
+                    return True
+        return False
+
+    def CFG_V01_080(self):
+        '''
+        Checks that every Vulnerability Protection profile has Inline Cloud Analysis enabled
+        (cloud-inline-analysis set to "yes") and that all inline cloud analysis models
+        (mica-engine-vulnerability-enabled) have an action of "reset-both". Profiles identified as
+        "alert only" by name are excluded.
+        '''
+        finding_id = 'CFG_V01_080'
+        finding_verification = PaloConfiguration._xml_to_string(self.configuration.find(".//profiles/vulnerability"))
+        vuln_profiles = [profile for profile in self.configuration.findall(".//profiles/vulnerability/entry")]
+        for profile in vuln_profiles:
+            if self._is_alert_only_profile(profile.attrib.get('name', '')):
+                continue
+            cloud_inline_analysis = profile.find('cloud-inline-analysis')
+            if cloud_inline_analysis is None or cloud_inline_analysis.text != 'yes':
+                self.add_cfg_finding(finding_id, finding_verification)
+                return True
+            inline_models = profile.findall('mica-engine-vulnerability-enabled/entry')
+            if len(inline_models) < 1:
+                self.add_cfg_finding(finding_id, finding_verification)
+                return True
+            for model in inline_models:
+                action = model.find('inline-policy-action')
+                if action is None or action.text != 'reset-both':
+                    self.add_cfg_finding(finding_id, finding_verification)
+                    return True
+        return False
+
+    def CFG_V01_081(self):
+        '''
+        Checks that no URL Filtering profile has a category configured under "allow" (not logged).
+        Any category requiring a permissive action should be set to "alert" instead, which is logged.
+        Profiles identified as "alert only" by name are excluded, since those profiles are intentionally
+        built to only alert on all categories.
+        '''
+        finding_id = 'CFG_V01_081'
+        finding_verification = PaloConfiguration._xml_to_string(self.configuration.find(".//profiles/url-filtering"))
+        url_profiles = [profile for profile in self.configuration.findall(".//profiles/url-filtering/entry")]
+        for profile in url_profiles:
+            if self._is_alert_only_profile(profile.attrib.get('name', '')):
+                continue
+            allowed_categories = [member.text for member in profile.findall('allow/member')]
+            if len(allowed_categories) > 0:
+                self.add_cfg_finding(finding_id, finding_verification)
+                return True
+        return False
+
+    def CFG_V01_082(self):
+        '''
+        Checks that every URL Filtering profile has the "questionable" category set to "block" rather
+        than a more permissive action. Profiles identified as "alert only" by name are excluded.
+        '''
+        finding_id = 'CFG_V01_082'
+        finding_verification = PaloConfiguration._xml_to_string(self.configuration.find(".//profiles/url-filtering"))
+        url_profiles = [profile for profile in self.configuration.findall(".//profiles/url-filtering/entry")]
+        for profile in url_profiles:
+            if self._is_alert_only_profile(profile.attrib.get('name', '')):
+                continue
+            blocked_categories = [member.text for member in profile.findall('block/member')]
+            if 'questionable' not in blocked_categories:
+                self.add_cfg_finding(finding_id, finding_verification)
+                return True
+        return False
+
+    def CFG_V01_083(self):
+        '''
+        Checks that every WildFire Analysis profile has a rule configured that covers any
+        application, any file type, and both directions (upload and download), ensuring all
+        traffic is submitted for WildFire analysis. Profiles identified as "alert only" by name
+        are excluded.
+
+        Note: PAN-OS's newer "Inline Cloud Analysis" WildFire feature (Advanced WildFire license,
+        PAN-OS 11.1+) is not checked here. Its underlying XML representation could not be confirmed
+        against the current pan-os-codegen spec, terraform-provider-panos schema docs, or real
+        sample configs available at the time this check was written, so it has been intentionally
+        left out of scope rather than guessed at. Revisit if/when a PAN-OS 11.1+ sample config with
+        this feature configured becomes available.
+        '''
+        finding_id = 'CFG_V01_083'
+        finding_verification = PaloConfiguration._xml_to_string(self.configuration.find(".//profiles/wildfire-analysis"))
+        wf_profiles = [profile for profile in self.configuration.findall(".//profiles/wildfire-analysis/entry")]
+        for profile in wf_profiles:
+            if self._is_alert_only_profile(profile.attrib.get('name', '')):
+                continue
+            covers_any_any_both = False
+            for rule in profile.findall('rules/entry'):
+                applications = [member.text for member in rule.findall('application/member')]
+                file_types = [member.text for member in rule.findall('file-type/member')]
+                direction = rule.find('direction')
+                direction_text = direction.text if direction is not None else ''
+                if 'any' in applications and 'any' in file_types and direction_text == 'both':
+                    covers_any_any_both = True
+                    break
+            if not covers_any_any_both:
+                self.add_cfg_finding(finding_id, finding_verification)
+                return True
         return False

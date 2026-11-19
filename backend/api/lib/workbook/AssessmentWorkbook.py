@@ -104,6 +104,20 @@ class AssessmentWorkbook():
             'text_wrap': 'wrap',
             'indent': 1
         })
+        self.muted_note_format = self.wb.add_format({
+            'border': 0,
+            'align': 'left',
+            'valign': 'vcenter',
+            'font_name': 'IBM Plex Sans',
+            'font_size': '14',
+            'font_color': 'gray',
+            'italic': True,
+            'num_format': '@',
+            'bottom': 1,
+            'right': 1,
+            'text_wrap': 'wrap',
+            'indent': 1
+        })
         self.standard_rule_format = self.wb.add_format({
             'border': 0,
             'align': 'left',
@@ -235,6 +249,39 @@ class AssessmentWorkbook():
             'bg_color': 'gray'
         })
         
+    @staticmethod
+    def _wrapped_text_row_height(text, width_chars, line_height=20, min_height=20, max_ratio=3):
+        '''
+        Estimates a text-wrap row height (points) tall enough to show
+        `text` without clipping inside a column/merge `width_chars` wide
+        (same units as worksheet.set_column's `width`), instead of the
+        fixed per-sheet row heights that clip long cells (long CVE
+        remediation blocks, long caveat notes, etc.) and leave excessive
+        blank space under short ones.
+
+        width_chars is divided by ~1.3 to approximate how many actual
+        characters fit per line at this workbook's font size (14pt IBM
+        Plex Sans is noticeably wider than the 11pt default font that
+        Excel's column-width units are calibrated against), then combined
+        with line_height (points per wrapped line, matching the 20
+        points/line convention already used by _list_cell_row_height)
+        to get a required height.
+
+        Capped at min_height * max_ratio so one pathologically long cell
+        doesn't blow the row out far past its neighbors - per request,
+        an excessively long cell is just sized similarly to the
+        surrounding rows rather than guaranteed to show every line
+        without any scrolling/clipping.
+        '''
+        if not text:
+            return min_height
+        chars_per_line = max(1, int(width_chars / 1.3))
+        lines = 0
+        for line in str(text).split('\n'):
+            lines += max(1, -(-len(line) // chars_per_line))  # ceil division
+        height = lines * line_height
+        return max(min_height, min(height, min_height * max_ratio))
+
     def finding_counts(self, finding_data: dict, findings: dict) -> tuple():
         critical_findings = [k for k, _ in findings.items() if finding_data[k]["severity"].lower() == "critical"]
         high_findings = [k for k, _ in findings.items() if finding_data[k]["severity"].lower() == "high"]
@@ -315,7 +362,7 @@ class AssessmentWorkbook():
             current_row += 1
         return current_row
             
-    def create_vulnerability_ws(self, vulnerability_findings=None):
+    def create_vulnerability_ws(self, vulnerability_findings=None, installed_version=None, recommended_version=None, eol_info=None):
         '''
         Creates the Software Vulnerability Summary worksheet.
 
@@ -325,8 +372,17 @@ class AssessmentWorkbook():
             published - str  (e.g. "24 December, 2023")
             summary   - str
 
-        When omitted, a single placeholder row (medium) is used so the assessor
-        can see the format and fill in real findings manually.
+        installed_version / recommended_version: strings shown in the
+        "Installed Software" / "Recommended Software" header cells.
+
+        eol_info: optional dict with keys 'release_date', 'eol_date',
+        'extended_support' (as returned by PanOsVulnerabilityLookup.eol_info).
+
+        When vulnerability_findings is omitted, a single placeholder row
+        (medium) is used so the assessor can see the format and fill in
+        real findings manually. Callers that have real version data should
+        use api.lib.palo.PanOsVulnerabilityLookup.get_software_profile() to
+        build all four arguments instead of relying on the placeholder.
         '''
         # Default placeholder
         if not vulnerability_findings:
@@ -394,9 +450,15 @@ class AssessmentWorkbook():
         ws.write(7, 0, "Installed Software", self.header_format)
         ws.merge_range(7, 1, 7, 2, "Recommended Software", self.header_format)
         ws.merge_range(7, 3, 7, 5, "End-Of-Life (EOL), End-Of-Support (EOS)", self.header_format)
-        ws.write(8, 0, "Installed Software", self.standard_format)
-        ws.merge_range(8, 1, 8, 2, "Recommended Software", self.standard_format)
-        ws.merge_range(8, 3, 8, 5, "End-Of-Life (EOL), End-Of-Support (EOS)", self.standard_format)
+        eol = eol_info or {}
+        eol_text = ''
+        if eol.get('eol_date'):
+            eol_text = f"EOL: {eol['eol_date']}"
+            if eol.get('extended_support'):
+                eol_text += f" | Extended Support End: {eol['extended_support']}"
+        ws.write(8, 0, installed_version or "Not Available", self.standard_format)
+        ws.merge_range(8, 1, 8, 2, recommended_version or "Not Available", self.standard_format)
+        ws.merge_range(8, 3, 8, 5, eol_text or "Not Available", self.standard_format)
         ws.set_row(8, 100)
 
         ## Write Vulnerability Headers
@@ -421,11 +483,17 @@ class AssessmentWorkbook():
             sev_key = finding.get('severity', 'medium').lower()
             sev_label = sev_key[0].upper()
             fmt = sev_format_map.get(sev_key, self.severity_medium_format)
-            ws.write(row, 0, finding.get('title', ''), self.standard_format)
+            title_text = finding.get('title', '')
+            summary_text = finding.get('summary', '')
+            ws.write(row, 0, title_text, self.standard_format)
             ws.write(row, 1, sev_label, fmt)
             ws.write(row, 2, finding.get('published', ''), self.standard_format)
-            ws.merge_range(row, 3, row, 5, finding.get('summary', ''), self.standard_format)
-            ws.set_row(row, 125)
+            ws.merge_range(row, 3, row, 5, summary_text, self.standard_format)
+            row_height = max(
+                self._wrapped_text_row_height(title_text, width_chars=75, min_height=125),
+                self._wrapped_text_row_height(summary_text, width_chars=190, min_height=125),
+            )
+            ws.set_row(row, row_height)
 
         ## Pre-populate 30 blank entry rows so full-row pastes land in pre-formatted cells
         next_row = 11 + len(vulnerability_findings)
@@ -444,4 +512,141 @@ class AssessmentWorkbook():
         })
 
         ## Conditional formatting on col B so cell color updates when letter is edited
+        self.apply_severity_conditional_format(ws, 'B12:B10000')
+
+    def create_combined_vulnerability_ws(self, flat_summary):
+        '''
+        Fleet-wide "Software" tab matching the layout of the boss's
+        FW_ASSESSMENT_Workbook_Sample.xlsx Software sheet: ONE flat,
+        de-duplicated CVE list across every distinct PAN-OS version in the
+        combined workbook (each CVE row notes which installed version(s)
+        it applies to, like the sample's
+        "CVE-2024-0012 ...\\n\\n10.2.7-h3"), with a single Installed /
+        Recommended / EOL summary block at the top instead of one block
+        per version.
+
+        flat_summary: dict shaped like
+        PanOsVulnerabilityLookup.build_fleet_flat_vulnerability_summary()'s
+        return value: {installed_versions, recommendation_text, eol_text,
+        findings: [{cve_id, title, severity, published, summary,
+        affected_versions}]}.
+        '''
+        ws = self.initialize_worksheet('Software')
+        ws.set_tab_color("#0070C0")
+
+        ws.merge_range(0, 0, 0, 5, 'Software Vulnerability Summary', self.title_format)
+        ws.set_row(0, 80)
+
+        ws.set_column('A:A', width=75)
+        ws.set_column('B:B', width=4)
+        ws.set_column('C:C', width=80)
+        ws.set_column('D:E', width=20)
+        ws.set_column('F:F', width=150)
+
+        findings = flat_summary.get('findings') or []
+        sev_counts = {'critical': 0, 'high': 0, 'medium': 0, 'low': 0, 'best practice': 0}
+        for finding in findings:
+            key = finding.get('severity', '').lower()
+            if key in sev_counts:
+                sev_counts[key] += 1
+
+        ws.merge_range(1, 0, 1, 2, "Executive Summary", self.header_format)
+        ws.write(1, 3, "Severity", self.header_format)
+        ws.write(1, 4, "Count", self.header_format)
+        ws.write(1, 5, "Summary", self.header_format)
+        ws.merge_range(2, 0, 6, 2, self.summary_data["vulnerability_summary"], self.severity_summary_format)
+
+        ws.set_row(2, 90)
+        ws.set_row(3, 90)
+        ws.set_row(4, 90)
+        ws.set_row(5, 90)
+        ws.set_row(6, 90)
+        ws.write(2, 3, 'Critical', self.severity_summary_format)
+        ws.write(2, 4, sev_counts['critical'], self.severity_count_format)
+        ws.write(2, 5, self.summary_data["critical_summary"], self.severity_summary_format)
+        ws.write(3, 3, 'High', self.severity_summary_format)
+        ws.write(3, 4, sev_counts['high'], self.severity_count_format)
+        ws.write(3, 5, self.summary_data["high_summary"], self.severity_summary_format)
+        ws.write(4, 3, 'Medium', self.severity_summary_format)
+        ws.write(4, 4, sev_counts['medium'], self.severity_count_format)
+        ws.write(4, 5, self.summary_data["medium_summary"], self.severity_summary_format)
+        ws.write(5, 3, 'Low', self.severity_summary_format)
+        ws.write(5, 4, sev_counts['low'], self.severity_count_format)
+        ws.write(5, 5, self.summary_data["low_summary"], self.severity_summary_format)
+        ws.write(6, 3, 'Best Practice', self.severity_summary_format)
+        ws.write(6, 4, sev_counts['best practice'], self.severity_count_format)
+        ws.write(6, 5, self.summary_data["bp_summary"], self.severity_summary_format)
+
+        ## Single Installed/Recommended/EOL block covering every distinct
+        ## version in the fleet (not one block per version)
+        ws.write(7, 0, "Installed Software", self.header_format)
+        ws.merge_range(7, 1, 7, 2, "Recommended Software", self.header_format)
+        ws.merge_range(7, 3, 7, 5, "End-Of-Life (EOL), End-Of-Support (EOS)", self.header_format)
+        installed_text = ', '.join(flat_summary.get('installed_versions') or []) or "Not Available"
+        recommendation_text = flat_summary.get('recommendation_text') or "Not Available"
+        eol_text = flat_summary.get('eol_text') or "Not Available"
+        ws.write(8, 0, installed_text, self.standard_format)
+        ws.merge_range(8, 1, 8, 2, recommendation_text, self.standard_format)
+        ws.merge_range(8, 3, 8, 5, eol_text, self.standard_format)
+        # Dynamic height: the recommendation/EOL text grows with the number of
+        # distinct PAN-OS trains in the fleet, so a fixed 150pt row previously
+        # either clipped multi-train text or left excess blank space for a
+        # single-train fleet.
+        row8_height = max(
+            self._wrapped_text_row_height(installed_text, width_chars=75, min_height=150),
+            self._wrapped_text_row_height(recommendation_text, width_chars=84, min_height=150),
+            self._wrapped_text_row_height(eol_text, width_chars=190, min_height=150),
+        )
+        ws.set_row(8, row8_height)
+
+        ## Write Vulnerability Headers
+        ws.merge_range(9, 0, 9, 5, "Detailed Vulnerability Findings", self.header_format)
+        ws.write(10, 0, "Known Issue", self.secondary_header_format)
+        ws.write(10, 1, "Sev", self.secondary_header_format)
+        ws.write(10, 2, "Published", self.secondary_header_format)
+        ws.merge_range(10, 3, 10, 5, "Finding Summary / Recommendation", self.secondary_header_format)
+
+        sev_format_map = {
+            'critical':      self.severity_critical_format,
+            'high':          self.severity_high_format,
+            'medium':        self.severity_medium_format,
+            'low':           self.severity_low_format,
+            'best practice': self.severity_bp_format,
+        }
+
+        for i, finding in enumerate(findings):
+            row = 11 + i
+            sev_key = finding.get('severity', 'medium').lower()
+            sev_label = sev_key[0].upper()
+            fmt = sev_format_map.get(sev_key, self.severity_medium_format)
+            affected = ', '.join(finding.get('affected_versions') or [])
+            title_cell = finding.get('title', '')
+            if affected:
+                title_cell += f"\n\n{affected}"
+            summary_text = finding.get('summary', '')
+            ws.write(row, 0, title_cell, self.standard_format)
+            ws.write(row, 1, sev_label, fmt)
+            ws.write(row, 2, finding.get('published', ''), self.standard_format)
+            ws.merge_range(row, 3, row, 5, summary_text, self.standard_format)
+            row_height = max(
+                self._wrapped_text_row_height(title_cell, width_chars=75, min_height=125),
+                self._wrapped_text_row_height(summary_text, width_chars=190, min_height=125),
+            )
+            ws.set_row(row, row_height)
+
+        ## Pre-populate 30 blank entry rows so full-row pastes land in pre-formatted cells
+        next_row = 11 + len(findings)
+        for r in range(next_row, next_row + 30):
+            ws.write(r, 0, '', self.standard_format)
+            ws.write(r, 1, '', self.standard_format)
+            ws.write(r, 2, '', self.standard_format)
+            ws.merge_range(r, 3, r, 5, '', self.standard_format)
+            ws.set_row(r, 125)
+
+        ws.data_validation(11, 1, 10000, 1, {
+            'validate': 'list',
+            'source':   ['C', 'H', 'M', 'L', 'B'],
+            'ignore_blank': True,
+        })
+
         self.apply_severity_conditional_format(ws, 'B12:B10000')

@@ -42,6 +42,109 @@ def get_device_group_member_serials(root: ET.Element, device_group: str) -> List
     return [d.attrib['name'] for d in dg.findall('devices/entry')]
 
 
+def find_direct_device_group_for_serial(root: ET.Element, serial: str) -> Optional[str]:
+    """
+    Returns the name of the device-group that lists `serial` as a DIRECT
+    member (devices/entry/device-group/entry/devices/entry), or None if no
+    device-group claims it directly.
+
+    Used for Configuration/template-finding attribution: unlike security/
+    decryption rules (which inherit down the device-group hierarchy via
+    <shared> and ancestor loc= rules - see get_device_group_subtree_serials),
+    a firewall's effective CONFIGURATION comes from its own template-stack,
+    which in every Primo Brands sample observed is matched 1:1 to the
+    firewall's own direct (not ancestor) device-group - so direct
+    membership, not full subtree, is the right scope for "which other
+    firewalls share this firewall's config template" attribution.
+    """
+    for dg in get_device_groups(root):
+        if serial in get_device_group_member_serials(root, dg):
+            return dg
+    return None
+
+
+def get_device_group_parents(root: ET.Element) -> Dict[str, Optional[str]]:
+    """
+    Returns {device_group_name: parent_device_group_name_or_None}.
+
+    The parent-dg relationship is ONLY present under the read-only mirror of
+    the device-group tree (devices/entry/device-group/entry has no
+    <parent-dg>; readonly/devices/entry/device-group/entry does, for every
+    non-root device-group) - confirmed against a real Panorama export where
+    the direct path's <parent-dg> was consistently absent/None for every
+    entry. Device-groups with no <parent-dg> (root-level groups like
+    "pwna-firewalls") map to None.
+    """
+    parents = {}
+    for dg in root.findall('readonly/devices/entry/device-group/entry'):
+        name = dg.attrib['name']
+        parent_el = dg.find('parent-dg')
+        parents[name] = parent_el.text if parent_el is not None else None
+    # Device-groups that only exist on the direct (non-readonly) path, with
+    # no readonly counterpart, are treated as having no parent rather than
+    # being silently dropped from the hierarchy.
+    for dg in root.findall('devices/entry/device-group/entry'):
+        name = dg.attrib['name']
+        parents.setdefault(name, None)
+    return parents
+
+
+def get_device_group_subtree_serials(root: ET.Element, device_group: str) -> List[str]:
+    """
+    Returns every member firewall serial for device_group AND all of its
+    descendant device-groups in the hierarchy (per get_device_group_parents).
+
+    This matters because a rule authored in an ancestor device-group (e.g.
+    "pwna-plants") is inherited by every descendant device-group's member
+    firewalls (e.g. "us-ar-hotsprings"'s two firewalls), not just
+    "pwna-plants"'s own direct members (which may be empty - organizational
+    device-groups commonly have zero direct members, all firewalls living
+    in leaf device-groups further down the tree).
+    """
+    parents = get_device_group_parents(root)
+    children: Dict[str, List[str]] = {}
+    for name, parent in parents.items():
+        if parent:
+            children.setdefault(parent, []).append(name)
+
+    all_dg_names = {dg.attrib['name'] for dg in root.findall('devices/entry/device-group/entry')} | set(parents)
+
+    def _collect(name: str, seen: set) -> set:
+        if name in seen:
+            return set()
+        seen.add(name)
+        serials = set(get_device_group_member_serials(root, name)) if name in all_dg_names else set()
+        for child in children.get(name, []):
+            serials |= _collect(child, seen)
+        return serials
+
+    return sorted(_collect(device_group, set()))
+
+
+def annotate_rules_with_applicable_firewalls(rules: List[dict], root: ET.Element,
+                                                serial_to_hostname: Dict[str, str]) -> None:
+    """
+    Mutates each rule dict's 'applicable_firewalls' field in place, using
+    its 'device_group' field (set from the loc= attribute by
+    PaloConfiguration.parse_policy_rule) to look up every firewall hostname
+    under that device-group's subtree. Rules with no device_group (e.g.
+    standalone configs, or rules whose loc didn't resolve to a known
+    device-group) are left with an empty list.
+
+    Caches subtree serial lookups per device-group since the same
+    device-group typically appears on many rules.
+    """
+    subtree_cache: Dict[str, List[str]] = {}
+    for rule in rules:
+        dg = rule.get('device_group')
+        if not dg:
+            continue
+        if dg not in subtree_cache:
+            subtree_cache[dg] = get_device_group_subtree_serials(root, dg)
+        serials = subtree_cache[dg]
+        rule['applicable_firewalls'] = [serial_to_hostname.get(s, s) for s in serials]
+
+
 def get_template_stacks(root: ET.Element) -> Dict[str, Dict]:
     """Returns {stack_name: {"templates": [...], "member_serials": [...]}}"""
     stacks = {}
@@ -109,13 +212,26 @@ def build_serial_to_hostname_map(per_firewall_filenames: List[str]) -> Dict[str,
 
 
 def get_device_group_rules(root: ET.Element, device_group: str, rule_kind: str,
-                              parse_policy_rule) -> List[dict]:
+                              parse_policy_rule, applicable_firewalls: Optional[List[str]] = None) -> List[dict]:
     """
     rule_kind is 'security' or 'decryption'. Returns device-group pre+post
     rules UNIONED with <shared> pre+post rules of the same kind, since
     shared rules apply to every device-group. parse_policy_rule is
     PaloConfiguration.parse_policy_rule, passed in to avoid duplicating its
     per-rule field extraction logic here.
+
+    Rules pulled this way come straight from a device-group/shared
+    pre/post-rulebase element rather than a merged firewall config, so they
+    carry no loc="..." attribute for parse_policy_rule to pick up. This
+    fills in the 'device_group'/'applicable_firewalls' fields directly:
+      - device-group-authored rules -> device_group=<device_group>
+      - <shared>-authored rules     -> device_group='shared' (applies to
+        every device-group, not just this one, but is still labeled with
+        this call's applicable_firewalls since that's the audience of the
+        workbook this function's result is being written into)
+    applicable_firewalls is the caller-resolved list of hostnames in this
+    device-group's subtree (its own members plus every descendant
+    device-group's members) - left empty if not provided.
     """
     def _collect(scope_path: str) -> List[ET.Element]:
         return root.findall(f"{scope_path}/{rule_kind}/rules/entry")
@@ -125,8 +241,19 @@ def get_device_group_rules(root: ET.Element, device_group: str, rule_kind: str,
     shared_pre  = _collect("shared/pre-rulebase")
     shared_post = _collect("shared/post-rulebase")
 
-    ordered = shared_pre + dg_pre + dg_post + shared_post
-    return [parse_policy_rule(rule, i) for i, rule in enumerate(ordered)]
+    ordered = (
+        [('shared', e) for e in shared_pre] +
+        [(device_group, e) for e in dg_pre] +
+        [(device_group, e) for e in dg_post] +
+        [('shared', e) for e in shared_post]
+    )
+    parsed = []
+    for i, (label, rule) in enumerate(ordered):
+        parsed_rule = parse_policy_rule(rule, i)
+        parsed_rule['device_group'] = label
+        parsed_rule['applicable_firewalls'] = list(applicable_firewalls or [])
+        parsed.append(parsed_rule)
+    return parsed
 
 
 class LayeredConfigView:

@@ -6,3 +6,4 @@ ciscoconfparse==1.9.41
 hier-config==2.2.2
 python-dotenv==1.0.0
 starlette==0.32.0.post1
+certifi

@@ -84,6 +84,7 @@ async def palo_generate(file: UploadFile = File(...), untrusted_criteria=Form(..
         wb.create_summary_worksheet("Filtering Findings Summary", "Filtering", fil_audit.finding_data, fil_audit.security_policy_findings)
         wb.create_summary_worksheet("Decryption Findings Summary", "Decryption", dec_audit.finding_data, dec_audit.decryption_policy_findings)
         wb.add_filtering_complete_ruleset_as_reviewed(fil_audit.security_rules)
+        wb.add_decryption_complete_ruleset_as_reviewed(dec_audit.decryption_rules)
         wb.create_fw_review_ws("Firewall Policy Items For Review", "Filtering Review Items", fil_audit)
         wb.create_cfg_review_ws("Configuration Items For Review", "Configuration Review Items", cfg_audit)
         wb.save()
@@ -179,6 +180,7 @@ async def palo_generate_batch(files: List[UploadFile] = File(...), excluded_chec
         wb.create_summary_worksheet("Filtering Findings Summary", "Filtering", fil_audit.finding_data, fil_audit.security_policy_findings)
         wb.create_summary_worksheet("Decryption Findings Summary", "Decryption", dec_audit.finding_data, dec_audit.decryption_policy_findings)
         wb.add_filtering_complete_ruleset_as_reviewed(fil_audit.security_rules)
+        wb.add_decryption_complete_ruleset_as_reviewed(dec_audit.decryption_rules)
         wb.create_fw_review_ws("Firewall Policy Items For Review", "Filtering Review Items", fil_audit)
         wb.create_cfg_review_ws("Configuration Items For Review", "Configuration Review Items", cfg_audit)
         wb.save()
@@ -208,11 +210,20 @@ async def palo_generate_batch(files: List[UploadFile] = File(...), excluded_chec
 
         for dg in device_groups:
             dg_serials = pps.get_device_group_member_serials(root, dg)
+            # Resolve "Applicable Firewalls" to every firewall in this
+            # device-group's subtree (its own members plus every descendant
+            # device-group's members, since a rule set at this tier is
+            # inherited by every descendant device-group's firewalls too -
+            # not just this device-group's own direct members, which are
+            # often empty for organizational/parent device-groups).
+            dg_subtree_serials = pps.get_device_group_subtree_serials(root, dg)
+            dg_subtree_hostnames = [serial_to_hostname.get(s, s) for s in dg_subtree_serials]
+
             # Skip device-groups with no rules AND no member devices — these
             # are typically folder/organizational groups (e.g. "predefined",
             # "cloud-firewalls") with nothing to assess, not real omissions.
-            sec_rules = pps.get_device_group_rules(root, dg, 'security', dummy_cfg_for_parser.parse_policy_rule)
-            dec_rules = pps.get_device_group_rules(root, dg, 'decryption', dummy_cfg_for_parser.parse_policy_rule)
+            sec_rules = pps.get_device_group_rules(root, dg, 'security', dummy_cfg_for_parser.parse_policy_rule, dg_subtree_hostnames)
+            dec_rules = pps.get_device_group_rules(root, dg, 'decryption', dummy_cfg_for_parser.parse_policy_rule, dg_subtree_hostnames)
             if not sec_rules and not dec_rules and not dg_serials:
                 continue
 
@@ -247,6 +258,7 @@ async def palo_generate_batch(files: List[UploadFile] = File(...), excluded_chec
                 wb.create_summary_worksheet("Filtering Findings Summary", "Filtering", fil_audit.finding_data, fil_audit.security_policy_findings)
                 wb.create_summary_worksheet("Decryption Findings Summary", "Decryption", dec_audit.finding_data, dec_audit.decryption_policy_findings)
                 wb.add_filtering_complete_ruleset_as_reviewed(fil_audit.security_rules)
+                wb.add_decryption_complete_ruleset_as_reviewed(dec_audit.decryption_rules)
                 wb.create_fw_review_ws("Firewall Policy Items For Review", "Filtering Review Items", fil_audit)
                 wb.create_cfg_review_ws("Configuration Items For Review", "Configuration Review Items", cfg_audit)
                 wb.save()

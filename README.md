@@ -2,11 +2,23 @@
 
 A unified platform for firewall config sanitization and automated assessment workbook generation. Supports Palo Alto Networks (PAN-OS + Panorama), Fortinet FortiGate, and Cisco ASA / FirePower.
 
-**Internal Use Only — GuidePoint Security**
+**License:** Internal GuidePoint Security tool, shared here for distribution to the assessment team.
 
 ---
 
 ## Installation
+
+### Option A — Standalone executable (no Python required)
+
+If you were handed a `GuidePoint-Firewall-Tools-*.zip`, you don't need
+anything else installed. Unzip it and double-click the launcher
+(`Start GuidePoint Firewall Tools.command` on macOS, `.bat` on Windows).
+See the `README.md` inside that zip for details.
+
+To build that zip yourself for distribution to your team, see
+[`packaging/README.md`](packaging/README.md).
+
+### Option B — Run from source (requires Python)
 
 ### Requirements
 
@@ -184,4 +196,4 @@ gp-fw-tools-v1/
 
 ---
 
-*GuidePoint Security — Internal Use Only*
+*GuidePoint Security*
