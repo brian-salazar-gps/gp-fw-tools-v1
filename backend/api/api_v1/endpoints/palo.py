@@ -303,15 +303,82 @@ async def palo_generate_batch(files: List[UploadFile] = File(...), excluded_chec
         cfg_audit = PaloAuditConfiguration(text, excluded_checks=excluded)
         dec_audit = PaloAuditDecryptionPolicy(text, excluded_checks=excluded)
 
+        hostname = fil_audit.hostname or output_stub
+        _patch_standalone_rule_attribution(fil_audit.security_rules, hostname)
+        _patch_standalone_rule_attribution(dec_audit.decryption_rules, hostname)
+
         wb = PaloAssessmentWorkbookV2(output_stub)
-        wb.create_vulnerability_ws()
-        wb.create_summary_worksheet("Configuration Findings Summary", "Configuration", cfg_audit.finding_data, cfg_audit.cfg_findings)
-        wb.create_summary_worksheet("Filtering Findings Summary", "Filtering", fil_audit.finding_data, fil_audit.security_policy_findings)
-        wb.create_summary_worksheet("Decryption Findings Summary", "Decryption", dec_audit.finding_data, dec_audit.decryption_policy_findings)
+
+        profile = _software_profile_or_none(fil_audit.version)
+        if profile is not None:
+            wb.create_vulnerability_ws(
+                vulnerability_findings=profile['findings'],
+                installed_version=profile['installed'],
+                recommended_version=profile['recommended'],
+                eol_info=profile['eol'],
+            )
+        else:
+            wb.create_vulnerability_ws()
+
+        inventory_unit = {
+            'device_name': hostname,
+            'model': '',
+            'model_note': (
+                "Model is not present in a standard Palo Alto firewall configuration export "
+                "(running-config.xml/device-state export) - only a Panorama or MSP device-"
+                "inventory export carries it. Left blank here, not a report-generation gap."
+            ),
+            'pan_os': fil_audit.version or '',
+            'serial': '',
+            'serial_note': (
+                "Serial Number is not present in a standard Palo Alto firewall configuration "
+                "export - only a Panorama or MSP device-inventory export carries it. Left "
+                "blank here, not a report-generation gap."
+            ),
+            'mgmt_address': fil_audit.management_address or '',
+            'device_group': '',
+            'template': '',
+            'gp_agent': 'N/A',
+            'config_date': '',
+            'ha': 'Yes' if fil_audit.ha_enabled else ('No' if fil_audit.ha_enabled is False else 'Unknown'),
+        }
+        total_rules_text = f"{len(fil_audit.security_rules):,} security + {len(dec_audit.decryption_rules):,} decryption"
+        wb.create_in_scope_inventory_ws([inventory_unit], total_rules=total_rules_text)
+
+        cfg_units = [(hostname, [hostname], cfg_audit.cfg_findings)]
+        cfg_aggregated = wb.build_aggregated_cfg_findings(cfg_units)
+        name_agg_filtering = wb.build_aggregated_rule_findings_by_name(fil_audit.security_rules)
+        name_agg_decryption = wb.build_aggregated_rule_findings_by_name(dec_audit.decryption_rules)
+
+        software_candidates = []
+        if profile is not None and fil_audit.version:
+            software_candidates = pvl.build_software_top_finding_candidates({fil_audit.version: [hostname]})
+
+        top_findings = wb.build_top_findings([
+            ('Configuration', wb.configuration_finding_data, cfg_aggregated),
+            ('Filtering', wb.filtering_finding_data, name_agg_filtering),
+            ('Decryption', wb.decryption_finding_data, name_agg_decryption),
+        ], top_n=10, extra_candidates=software_candidates)
+        wb.create_top_findings_ws(top_findings, ws_name='Top 10 Findings',
+                                   title=f"{hostname} - Top 10 Findings")
+
+        wb.create_combined_configuration_findings_ws(wb.configuration_finding_data, cfg_units, CFG_OVERVIEW_TEXT)
+        wb.create_combined_rule_findings_ws('Filtering', '#92CDDC', 'Filtering Findings', FILTERING_OVERVIEW_TEXT,
+                                             wb.filtering_finding_data, name_agg_filtering)
+        wb.create_combined_rule_findings_ws('Decryption', '#344DFB', 'Decryption Findings', DECRYPTION_OVERVIEW_TEXT,
+                                             wb.decryption_finding_data, name_agg_decryption)
+
         wb.add_filtering_complete_ruleset_as_reviewed(fil_audit.security_rules)
         wb.add_decryption_complete_ruleset_as_reviewed(dec_audit.decryption_rules)
-        wb.create_fw_review_ws("Firewall Policy Items For Review", "Filtering Review Items", fil_audit)
-        wb.create_cfg_review_ws("Configuration Items For Review", "Configuration Review Items", cfg_audit)
+
+        address_dup_units = [(hostname, PaloAssessmentWorkbookV2.find_duplicate_object_values(fil_audit.get_address_objects()))]
+        service_dup_units = [(hostname, PaloAssessmentWorkbookV2.find_duplicate_object_values(fil_audit.get_service_objects()))]
+        wb.create_combined_duplicate_objects_ws('Duplicate Address Objects', '#92CDDC',
+                                                 'Duplicate Address Objects', address_dup_units)
+        wb.create_combined_duplicate_objects_ws('Duplicate Service Objects', '#92CDDC',
+                                                 'Duplicate Service Objects', service_dup_units)
+
+        wb.create_data_caveats_ws()
         wb.save()
 
         check_errors = (fil_audit.check_errors or []) + (cfg_audit.check_errors or []) + (dec_audit.check_errors or [])
@@ -333,6 +400,11 @@ async def palo_generate_batch(files: List[UploadFile] = File(...), excluded_chec
 
         stacks = pps.get_template_stacks(root)
         dummy_cfg_for_parser = PaloConfiguration(ET.Element('config', {'version': 'n/a'}))
+        # Scoped to the real Panorama root (unlike dummy_cfg_for_parser, which
+        # only exists to borrow .parse_policy_rule) - used for Duplicate
+        # Address/Service Objects, which need get_device_group_*_objects
+        # against the actual <device-group> entries in this export.
+        root_cfg = PaloConfiguration(root)
 
         results = []
         dg_messages = []
@@ -381,15 +453,112 @@ async def palo_generate_batch(files: List[UploadFile] = File(...), excluded_chec
                 cfg_source = pps.LayeredConfigView(template_configs) if template_configs else ET.Element('config', {'version': 'n/a'})
                 cfg_audit = PaloAuditConfiguration(cfg_source, excluded_checks=excluded)
 
+                # Rule-level device_group/applicable_firewalls are already
+                # set directly by PaloPanoramaSplitter.get_device_group_rules
+                # (dg_subtree_hostnames) - no patching needed here, unlike
+                # the standalone path.
                 wb = PaloAssessmentWorkbookV2(f"{base_stub}__{dg}__{uuid.uuid4().hex[:6]}")
+
+                # No per-device-group PAN-OS version source exists in a raw
+                # Panorama export (version lives in Panorama's own device
+                # list, not under <device-group>) - Software tab stays the
+                # placeholder for this path, same as before.
                 wb.create_vulnerability_ws()
-                wb.create_summary_worksheet("Configuration Findings Summary", "Configuration", cfg_audit.finding_data, cfg_audit.cfg_findings)
-                wb.create_summary_worksheet("Filtering Findings Summary", "Filtering", fil_audit.finding_data, fil_audit.security_policy_findings)
-                wb.create_summary_worksheet("Decryption Findings Summary", "Decryption", dec_audit.finding_data, dec_audit.decryption_policy_findings)
+
+                dg_hostnames = [serial_to_hostname.get(s, s) for s in dg_serials] or dg_subtree_hostnames
+                pan_os_note = (
+                    "PAN-OS version is not present in a raw Panorama configuration export for an "
+                    "individual device-group's member firewalls - only a per-firewall device-state "
+                    "export or Panorama/MSP device-inventory export carries it. Left blank here, "
+                    "not a report-generation gap."
+                )
+                model_note = (
+                    "Model is not present in a raw Panorama configuration export - only a "
+                    "Panorama/MSP device-inventory export carries it. Left blank here, not a "
+                    "report-generation gap."
+                )
+                mgmt_note = (
+                    "MGMT Address is not present in a raw Panorama configuration export for an "
+                    "individual device-group's member firewalls - only a per-firewall device-state "
+                    "export carries it. Left blank here, not a report-generation gap."
+                )
+                inventory_units = []
+                if dg_hostnames:
+                    for hn in dg_hostnames:
+                        serial = next((s for s, h in serial_to_hostname.items() if h == hn), '')
+                        inventory_units.append({
+                            'device_name': hn,
+                            'model': '',
+                            'model_note': model_note,
+                            'pan_os': '',
+                            'pan_os_note': pan_os_note,
+                            # serial IS known here (resolved from dg_serials via
+                            # serial_to_hostname) - no caveat note needed unless
+                            # it couldn't be resolved either.
+                            'serial': serial,
+                            'serial_note': None if serial else (
+                                "Serial Number could not be resolved for this device-group's member "
+                                "- no matching entry was found in this batch's serial-to-hostname map."
+                            ),
+                            'mgmt_address': '',
+                            'mgmt_address_note': mgmt_note,
+                            'device_group': dg,
+                            'template': stack_name or '',
+                            'gp_agent': 'N/A',
+                            'config_date': '',
+                            'ha': 'Unknown',
+                        })
+                else:
+                    # Organizational device-group with rules but no direct
+                    # members of its own (inherited by descendant
+                    # device-groups) - still worth one row so the device-
+                    # group itself isn't silently missing from the inventory.
+                    inventory_units.append({
+                        'device_name': dg,
+                        'model': '', 'model_note': model_note,
+                        'pan_os': '', 'pan_os_note': pan_os_note,
+                        'serial': '', 'mgmt_address': '', 'mgmt_address_note': mgmt_note,
+                        'device_group': dg, 'template': stack_name or '',
+                        'gp_agent': 'N/A', 'config_date': '', 'ha': 'Unknown',
+                    })
+                total_rules_text = f"{len(sec_rules):,} security + {len(dec_rules):,} decryption"
+                wb.create_in_scope_inventory_ws(inventory_units, total_rules=total_rules_text)
+
+                cfg_units = [(dg, dg_hostnames or [dg], cfg_audit.cfg_findings)]
+                cfg_aggregated = wb.build_aggregated_cfg_findings(cfg_units)
+                name_agg_filtering = wb.build_aggregated_rule_findings_by_name(fil_audit.security_rules)
+                name_agg_decryption = wb.build_aggregated_rule_findings_by_name(dec_audit.decryption_rules)
+
+                top_findings = wb.build_top_findings([
+                    ('Configuration', wb.configuration_finding_data, cfg_aggregated),
+                    ('Filtering', wb.filtering_finding_data, name_agg_filtering),
+                    ('Decryption', wb.decryption_finding_data, name_agg_decryption),
+                ], top_n=10)
+                wb.create_top_findings_ws(top_findings, ws_name='Top 10 Findings',
+                                           title=f"{dg} - Top 10 Findings")
+
+                wb.create_combined_configuration_findings_ws(wb.configuration_finding_data, cfg_units, CFG_OVERVIEW_TEXT)
+                wb.create_combined_rule_findings_ws('Filtering', '#92CDDC', 'Filtering Findings', FILTERING_OVERVIEW_TEXT,
+                                                     wb.filtering_finding_data, name_agg_filtering)
+                wb.create_combined_rule_findings_ws('Decryption', '#344DFB', 'Decryption Findings', DECRYPTION_OVERVIEW_TEXT,
+                                                     wb.decryption_finding_data, name_agg_decryption)
+
                 wb.add_filtering_complete_ruleset_as_reviewed(fil_audit.security_rules)
                 wb.add_decryption_complete_ruleset_as_reviewed(dec_audit.decryption_rules)
-                wb.create_fw_review_ws("Firewall Policy Items For Review", "Filtering Review Items", fil_audit)
-                wb.create_cfg_review_ws("Configuration Items For Review", "Configuration Review Items", cfg_audit)
+
+                # Duplicate Address/Service Objects: scoped to this device-
+                # group's own object set (matching the sample's per-unit
+                # layout - device-group scope here, not fleet-wide).
+                dg_addr = root_cfg.get_device_group_address_objects(dg)
+                dg_svc = root_cfg.get_device_group_service_objects(dg)
+                address_dup_units = [(dg, PaloAssessmentWorkbookV2.find_duplicate_object_values(dg_addr))]
+                service_dup_units = [(dg, PaloAssessmentWorkbookV2.find_duplicate_object_values(dg_svc))]
+                wb.create_combined_duplicate_objects_ws('Duplicate Address Objects', '#92CDDC',
+                                                         'Duplicate Address Objects', address_dup_units)
+                wb.create_combined_duplicate_objects_ws('Duplicate Service Objects', '#92CDDC',
+                                                         'Duplicate Service Objects', service_dup_units)
+
+                wb.create_data_caveats_ws()
                 wb.save()
 
                 results.append((dg, wb.filename))

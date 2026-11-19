@@ -1023,6 +1023,11 @@ class PaloAssessmentWorkbookV2(AssessmentWorkbook):
         standard firewall configuration export (only Panorama/device-
         inventory exports carry it), not a report-generation gap.
 
+        Optional per-unit key 'pan_os_note': same mechanism, attached to
+        that row's PAN-OS cell - e.g. explaining that PAN-OS version
+        couldn't be resolved for a device-group-scoped Panorama batch
+        unit with no per-firewall version source available.
+
         Optional per-unit keys 'config_date_note' / 'ha_note': same
         mechanism, attached to that row's Config / HA cell - for a short
         placeholder value (e.g. "N/A" / "Unknown") whose full explanation
@@ -1069,6 +1074,10 @@ class PaloAssessmentWorkbookV2(AssessmentWorkbook):
                 self._write_comment_and_log(ws, 'In-Scope Inventory', current_row, 1, model_note,
                                              row_label=u.get('device_name', ''), field_label='Model')
             ws.write(current_row, 2, u.get('pan_os', ''), self.standard_format)
+            pan_os_note = u.get('pan_os_note')
+            if pan_os_note:
+                self._write_comment_and_log(ws, 'In-Scope Inventory', current_row, 2, pan_os_note,
+                                             row_label=u.get('device_name', ''), field_label='PAN-OS')
             ws.write(current_row, 3, u.get('serial', ''), self.standard_format)
             serial_note = u.get('serial_note')
             if serial_note:
