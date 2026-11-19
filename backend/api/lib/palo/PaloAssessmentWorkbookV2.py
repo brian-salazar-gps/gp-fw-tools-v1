@@ -9,6 +9,35 @@ from api.lib.workbook.AssessmentWorkbook import AssessmentWorkbook
 # from api.lib.fortinet.FortinetFilteringAssessment import FortinetFilteringAssessment
 # from api.lib.fortinet.FortinetGlobalAssessment import FortinetGlobalAssessment
 
+# Shared overview paragraphs for the sample-style Configuration/Filtering/
+# Decryption tabs (create_combined_configuration_findings_ws /
+# create_combined_rule_findings_ws). Originally written for the one-off
+# Primo Brands combined-assessment script; promoted here as the standard
+# text for every Palo Alto workbook (single-file AND batch) so every
+# caller shows the same, vetted overview language instead of each caller
+# re-writing (or forgetting to write) its own.
+CFG_OVERVIEW_TEXT = (
+    "A firewall policy outlines how firewalls should manage network traffic for specific IP addresses, "
+    "protocols, applications, and content types in alignment with an organization's information security "
+    "policies. This policy creation should follow a prior risk analysis, categorizing required traffic and "
+    "specifying how it should be secured based on threat assessments, vulnerabilities, and available "
+    "countermeasures. This policy, documented in the system security plan, should be regularly updated to "
+    "adapt to evolving threats and changing network application requirements. It should also provide clear "
+    "guidance on rule-set modifications.\n\nThe fundamental principle is to employ a \"deny by default\" "
+    "approach, blocking all inbound and outbound traffic unless explicitly permitted by the policy, reducing "
+    "the risk of attacks and minimizing network traffic, considering the dynamic nature of hosts, networks, "
+    "and protocols. This approach is generally more secure than permitting all traffic not explicitly forbidden."
+)
+FILTERING_OVERVIEW_TEXT = CFG_OVERVIEW_TEXT
+DECRYPTION_OVERVIEW_TEXT = (
+    "Decryption policies determine which traffic the firewall decrypts for inspection versus which traffic is "
+    "excluded from decryption. Because encrypted traffic can conceal malware, command-and-control activity, and "
+    "data exfiltration, a decryption policy that is too narrow (or absent) leaves significant blind spots in "
+    "threat prevention, URL filtering, and data loss prevention coverage.\n\nDecryption rules should be scoped "
+    "as broadly as business, legal, and privacy requirements allow, with explicit, well-documented exclusions "
+    "(e.g. regulated categories, pinned certificates) rather than broad, undocumented no-decrypt rules."
+)
+
 class PaloAssessmentWorkbookV2(AssessmentWorkbook):
     def __init__(self, filename):
         self.filename = os.path.abspath(os.path.join(os.path.dirname( __file__ ), 'output',filename))+'.xlsx'
@@ -988,6 +1017,12 @@ class PaloAssessmentWorkbookV2(AssessmentWorkbook):
         MSP-side device-inventory export (with hardware Model) was
         available for this device, as opposed to a lookup failure.
 
+        Optional per-unit key 'serial_note': same mechanism, attached to
+        that row's Serial Number cell - e.g. explaining that a blank
+        value means the serial number isn't present anywhere in a
+        standard firewall configuration export (only Panorama/device-
+        inventory exports carry it), not a report-generation gap.
+
         Optional per-unit keys 'config_date_note' / 'ha_note': same
         mechanism, attached to that row's Config / HA cell - for a short
         placeholder value (e.g. "N/A" / "Unknown") whose full explanation
@@ -1035,6 +1070,10 @@ class PaloAssessmentWorkbookV2(AssessmentWorkbook):
                                              row_label=u.get('device_name', ''), field_label='Model')
             ws.write(current_row, 2, u.get('pan_os', ''), self.standard_format)
             ws.write(current_row, 3, u.get('serial', ''), self.standard_format)
+            serial_note = u.get('serial_note')
+            if serial_note:
+                self._write_comment_and_log(ws, 'In-Scope Inventory', current_row, 3, serial_note,
+                                             row_label=u.get('device_name', ''), field_label='Serial Number')
             ws.write(current_row, 4, u.get('mgmt_address', ''), self.standard_format)
             mgmt_note = u.get('mgmt_address_note')
             if mgmt_note:

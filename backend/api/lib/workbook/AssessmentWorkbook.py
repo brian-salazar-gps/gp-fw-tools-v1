@@ -378,14 +378,20 @@ class AssessmentWorkbook():
         eol_info: optional dict with keys 'release_date', 'eol_date',
         'extended_support' (as returned by PanOsVulnerabilityLookup.eol_info).
 
-        When vulnerability_findings is omitted, a single placeholder row
-        (medium) is used so the assessor can see the format and fill in
-        real findings manually. Callers that have real version data should
-        use api.lib.palo.PanOsVulnerabilityLookup.get_software_profile() to
+        IMPORTANT: vulnerability_findings=None (the default - i.e. simply
+        not passing it) means "no real lookup was attempted/available",
+        and renders the old placeholder sample row so the assessor can see
+        the format and fill in real findings manually. Pass an explicit
+        empty list ([]) instead when a real lookup DID run and genuinely
+        found zero advisories for the installed version - that renders as
+        a real (empty) findings table, not the fake placeholder. Callers
+        with real version data should use
+        api.lib.palo.PanOsVulnerabilityLookup.get_software_profile() to
         build all four arguments instead of relying on the placeholder.
         '''
-        # Default placeholder
-        if not vulnerability_findings:
+        # Default placeholder - only when the caller has no lookup result at
+        # all (None), NOT when a real lookup ran and found nothing ([]).
+        if vulnerability_findings is None:
             vulnerability_findings = [
                 {
                     'severity': 'medium',

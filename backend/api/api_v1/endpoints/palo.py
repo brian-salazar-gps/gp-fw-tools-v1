@@ -9,7 +9,10 @@ from api.lib.palo.PaloConfiguration import PaloConfiguration
 from api.lib.palo.PaloAuditSecurityPolicy import PaloAuditSecurityPolicy
 from api.lib.palo.PaloAuditConfiguration import PaloAuditConfiguration
 from api.lib.palo.PaloAuditDecryptionPolicy import PaloAuditDecryptionPolicy
-from api.lib.palo.PaloAssessmentWorkbookV2 import PaloAssessmentWorkbookV2
+from api.lib.palo.PaloAssessmentWorkbookV2 import (
+    PaloAssessmentWorkbookV2, CFG_OVERVIEW_TEXT, FILTERING_OVERVIEW_TEXT, DECRYPTION_OVERVIEW_TEXT,
+)
+from api.lib.palo import PanOsVulnerabilityLookup as pvl
 from api.lib.wan_heuristics import guess_wan_zones
 from api.lib.palo import PaloPanoramaSplitter as pps
 
@@ -23,6 +26,38 @@ def remove_dir(path: str) -> None:
     import shutil
     if os.path.isdir(path):
         shutil.rmtree(path, ignore_errors=True)
+
+def _patch_standalone_rule_attribution(rules, hostname):
+    """
+    Standalone (non-Panorama) configs' rules have no 'loc' attribute, so
+    PaloConfiguration.parse_policy_rule leaves 'device_group'/
+    'applicable_firewalls' blank - which renders as "(none)" in the new
+    combined-style Configuration/Filtering/Decryption/Top-Findings tabs
+    (build_aggregated_rule_findings_by_name etc.), a label that's
+    confusing for a single-firewall assessment. Patches both fields to
+    this firewall's own hostname instead, in place, so those tabs show a
+    real, meaningful label.
+    """
+    for rule in rules:
+        if not rule.get('device_group'):
+            rule['device_group'] = hostname
+        if not rule.get('applicable_firewalls'):
+            rule['applicable_firewalls'] = [hostname]
+
+def _software_profile_or_none(version_str):
+    """
+    Always attempts a live CVE/EOL lookup for the given exact PAN-OS
+    version string; returns None (never raises) on ANY failure so a
+    network/parse problem falls back to create_vulnerability_ws's
+    placeholder row instead of failing the whole assessment.
+    """
+    if not version_str:
+        return None
+    try:
+        return pvl.get_software_profile(version_str)
+    except Exception as e:
+        print(f"Software/CVE lookup failed for version {version_str!r}: {e}")
+        return None
 
 router = APIRouter()
 
@@ -58,6 +93,7 @@ async def palo_validate(file: UploadFile = File(...)):
         "is_panorama":  config.is_panorama,
         "device_groups": config.panorama_device_groups if config.is_panorama else [],
         "templates":    config.panorama_templates if config.is_panorama else [],
+        "suggested_untrusted": guess_wan_zones(config.zones),
     }
 
 @router.post("/generate-workbook")
@@ -78,15 +114,108 @@ async def palo_generate(file: UploadFile = File(...), untrusted_criteria=Form(..
         cfg_audit = PaloAuditConfiguration(text, excluded_checks=excluded)
         dec_audit = PaloAuditDecryptionPolicy(text, excluded_checks=excluded)
 
+        hostname = fil_audit.hostname or filename
+
+        # Standalone configs carry no 'loc' device-group attribute on their
+        # rules - patch both rule sets' device_group/applicable_firewalls to
+        # this firewall's own hostname so the new combined-style tabs below
+        # show a real label instead of "(none)". See docstring.
+        _patch_standalone_rule_attribution(fil_audit.security_rules, hostname)
+        _patch_standalone_rule_attribution(dec_audit.decryption_rules, hostname)
+
         wb = PaloAssessmentWorkbookV2(filename)
-        wb.create_vulnerability_ws()
-        wb.create_summary_worksheet("Configuration Findings Summary", "Configuration", cfg_audit.finding_data, cfg_audit.cfg_findings)
-        wb.create_summary_worksheet("Filtering Findings Summary", "Filtering", fil_audit.finding_data, fil_audit.security_policy_findings)
-        wb.create_summary_worksheet("Decryption Findings Summary", "Decryption", dec_audit.finding_data, dec_audit.decryption_policy_findings)
+
+        # Software tab: always attempt a real CVE/EOL lookup for this
+        # firewall's exact installed version, falling back to the old
+        # placeholder row if the lookup can't be completed (no network,
+        # DNS failure, etc.) - see _software_profile_or_none.
+        profile = _software_profile_or_none(fil_audit.version)
+        if profile is not None:
+            wb.create_vulnerability_ws(
+                vulnerability_findings=profile['findings'],
+                installed_version=profile['installed'],
+                recommended_version=profile['recommended'],
+                eol_info=profile['eol'],
+            )
+        else:
+            wb.create_vulnerability_ws()
+
+        # In-Scope Inventory: a single-file (non-batch) run has no
+        # Panorama/MSP device-inventory export to pull Model/Serial Number
+        # from, so both are written blank with a cell-comment caveat
+        # explaining why (see create_in_scope_inventory_ws's docstring) -
+        # same limitation as the combined Primo Brands build.
+        inventory_unit = {
+            'device_name': hostname,
+            'model': '',
+            'model_note': (
+                "Model is not present in a standard Palo Alto firewall configuration export "
+                "(running-config.xml/device-state export) - only a Panorama or MSP device-"
+                "inventory export carries it. Left blank here, not a report-generation gap."
+            ),
+            'pan_os': fil_audit.version or '',
+            'serial': '',
+            'serial_note': (
+                "Serial Number is not present in a standard Palo Alto firewall configuration "
+                "export - only a Panorama or MSP device-inventory export carries it. Left "
+                "blank here, not a report-generation gap."
+            ),
+            'mgmt_address': fil_audit.management_address or '',
+            'device_group': '',
+            'template': '',
+            'gp_agent': 'N/A',
+            'config_date': '',
+            'ha': 'Yes' if fil_audit.ha_enabled else ('No' if fil_audit.ha_enabled is False else 'Unknown'),
+        }
+        total_rules_text = f"{len(fil_audit.security_rules):,} security + {len(dec_audit.decryption_rules):,} decryption"
+        wb.create_in_scope_inventory_ws([inventory_unit], total_rules=total_rules_text)
+
+        # Compute every sheet's aggregated findings up front so "Top 10
+        # Findings" can sit right after In-Scope Inventory (reads like an
+        # executive summary near the front of the workbook) while reusing
+        # the exact same aggregated dicts the full Configuration/
+        # Filtering/Decryption sheets below are built from.
+        cfg_units = [(hostname, [hostname], cfg_audit.cfg_findings)]
+        cfg_aggregated = wb.build_aggregated_cfg_findings(cfg_units)
+        name_agg_filtering = wb.build_aggregated_rule_findings_by_name(fil_audit.security_rules)
+        name_agg_decryption = wb.build_aggregated_rule_findings_by_name(dec_audit.decryption_rules)
+
+        software_candidates = []
+        if profile is not None and fil_audit.version:
+            software_candidates = pvl.build_software_top_finding_candidates({fil_audit.version: [hostname]})
+
+        top_findings = wb.build_top_findings([
+            ('Configuration', wb.configuration_finding_data, cfg_aggregated),
+            ('Filtering', wb.filtering_finding_data, name_agg_filtering),
+            ('Decryption', wb.decryption_finding_data, name_agg_decryption),
+        ], top_n=10, extra_candidates=software_candidates)
+        wb.create_top_findings_ws(top_findings, ws_name='Top 10 Findings',
+                                   title=f"{hostname} - Top 10 Findings")
+
+        wb.create_combined_configuration_findings_ws(wb.configuration_finding_data, cfg_units, CFG_OVERVIEW_TEXT)
+        wb.create_combined_rule_findings_ws('Filtering', '#92CDDC', 'Filtering Findings', FILTERING_OVERVIEW_TEXT,
+                                             wb.filtering_finding_data, name_agg_filtering)
+        wb.create_combined_rule_findings_ws('Decryption', '#344DFB', 'Decryption Findings', DECRYPTION_OVERVIEW_TEXT,
+                                             wb.decryption_finding_data, name_agg_decryption)
+
         wb.add_filtering_complete_ruleset_as_reviewed(fil_audit.security_rules)
         wb.add_decryption_complete_ruleset_as_reviewed(dec_audit.decryption_rules)
-        wb.create_fw_review_ws("Firewall Policy Items For Review", "Filtering Review Items", fil_audit)
-        wb.create_cfg_review_ws("Configuration Items For Review", "Configuration Review Items", cfg_audit)
+
+        # Duplicate Address/Service Objects: scoped to this firewall's own
+        # object set (single unit, matching the sample's per-device layout).
+        address_dup_units = [(hostname, PaloAssessmentWorkbookV2.find_duplicate_object_values(fil_audit.get_address_objects()))]
+        service_dup_units = [(hostname, PaloAssessmentWorkbookV2.find_duplicate_object_values(fil_audit.get_service_objects()))]
+        wb.create_combined_duplicate_objects_ws('Duplicate Address Objects', '#92CDDC',
+                                                 'Duplicate Address Objects', address_dup_units)
+        wb.create_combined_duplicate_objects_ws('Duplicate Service Objects', '#92CDDC',
+                                                 'Duplicate Service Objects', service_dup_units)
+
+        # Must be called last, after every other create_*_ws call above
+        # that might register a caveat (currently In-Scope Inventory's
+        # Model/Serial Number notes) via _write_comment_and_log, so
+        # self._caveats is complete by the time this tab renders it.
+        wb.create_data_caveats_ws()
+
         wb.save()
         return wb
 

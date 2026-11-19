@@ -89,6 +89,20 @@ class PaloConfiguration(NetworkingFunctions):
         except AttributeError:
             return None
 
+    @property
+    def ha_enabled(self) -> Optional[bool]:
+        '''
+        Returns True/False if a <deviceconfig/high-availability/enabled>
+        element is present, or None if that element is entirely absent
+        (e.g. a Panorama template-stack LayeredConfigView with no HA
+        settings in any layer) - callers should render None as "Unknown"
+        rather than treating it the same as a confirmed "No".
+        '''
+        node = self.configuration.find('.//deviceconfig/high-availability/enabled')
+        if node is None or node.text is None:
+            return None
+        return node.text.strip().lower() == 'yes'
+
     # ------------------------------------------------------------------
     # Network interfaces
     # ------------------------------------------------------------------
