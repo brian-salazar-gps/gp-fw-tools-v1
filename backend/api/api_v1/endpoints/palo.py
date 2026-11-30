@@ -59,6 +59,341 @@ def _software_profile_or_none(version_str):
         print(f"Software/CVE lookup failed for version {version_str!r}: {e}")
         return None
 
+def _is_panorama_text(text: str) -> bool:
+    """
+    Cheap standalone-vs-Panorama check against raw XML text, mirroring
+    PaloConfiguration.is_panorama. Used by both /generate-workbook and
+    /generate-workbook-batch to decide which processing path a given file
+    needs, BEFORE constructing any audit objects (which assume one path
+    or the other).
+    """
+    root = ET.fromstring(text)
+    return (
+        root.find('devices/entry/template/entry') is not None or
+        root.find('devices/entry/device-group/entry') is not None
+    )
+
+def _process_standalone(text: str, output_stub: str, excluded: list):
+    """
+    Runs on the threadpool. Returns (ok, message, [(label, workbook_path)]).
+
+    Used by the batch endpoint for a standalone (non-Panorama) firewall
+    config. WAN/untrusted zones are auto-detected (guess_wan_zones) since
+    batch mode has no per-file manual zone-review step — see
+    /generate-workbook-batch's docstring.
+    """
+    config = PaloConfiguration(text)
+    if not config.hostname:
+        return False, "Invalid configuration, hostname not found.", []
+    if not config.security_rules:
+        return False, "Invalid configuration, firewall rules not found.", []
+
+    wan_zones = guess_wan_zones(config.zones)
+
+    fil_audit = PaloAuditSecurityPolicy(text, wan_zones=wan_zones, excluded_checks=excluded)
+    cfg_audit = PaloAuditConfiguration(text, excluded_checks=excluded)
+    dec_audit = PaloAuditDecryptionPolicy(text, excluded_checks=excluded)
+
+    hostname = fil_audit.hostname or output_stub
+    _patch_standalone_rule_attribution(fil_audit.security_rules, hostname)
+    _patch_standalone_rule_attribution(dec_audit.decryption_rules, hostname)
+
+    wb = PaloAssessmentWorkbookV2(output_stub)
+
+    profile = _software_profile_or_none(fil_audit.version)
+    if profile is not None:
+        wb.create_vulnerability_ws(
+            vulnerability_findings=profile['findings'],
+            installed_version=profile['installed'],
+            recommended_version=profile['recommended'],
+            eol_info=profile['eol'],
+        )
+    else:
+        wb.create_vulnerability_ws()
+
+    inventory_unit = {
+        'device_name': hostname,
+        'model': '',
+        'model_note': (
+            "Model is not present in a standard Palo Alto firewall configuration export "
+            "(running-config.xml/device-state export) - only a Panorama or MSP device-"
+            "inventory export carries it. Left blank here, not a report-generation gap."
+        ),
+        'pan_os': fil_audit.version or '',
+        'serial': '',
+        'serial_note': (
+            "Serial Number is not present in a standard Palo Alto firewall configuration "
+            "export - only a Panorama or MSP device-inventory export carries it. Left "
+            "blank here, not a report-generation gap."
+        ),
+        'mgmt_address': fil_audit.management_address or '',
+        'device_group': '',
+        'template': '',
+        'gp_agent': 'N/A',
+        'config_date': '',
+        'ha': 'Yes' if fil_audit.ha_enabled else ('No' if fil_audit.ha_enabled is False else 'Unknown'),
+    }
+    total_rules_text = f"{len(fil_audit.security_rules):,} security + {len(dec_audit.decryption_rules):,} decryption"
+    wb.create_in_scope_inventory_ws([inventory_unit], total_rules=total_rules_text)
+
+    cfg_units = [(hostname, [hostname], cfg_audit.cfg_findings)]
+    cfg_aggregated = wb.build_aggregated_cfg_findings(cfg_units)
+    name_agg_filtering = wb.build_aggregated_rule_findings_by_name(fil_audit.security_rules)
+    name_agg_decryption = wb.build_aggregated_rule_findings_by_name(dec_audit.decryption_rules)
+
+    software_candidates = []
+    if profile is not None and fil_audit.version:
+        software_candidates = pvl.build_software_top_finding_candidates({fil_audit.version: [hostname]})
+
+    top_findings = wb.build_top_findings([
+        ('Configuration', wb.configuration_finding_data, cfg_aggregated),
+        ('Filtering', wb.filtering_finding_data, name_agg_filtering),
+        ('Decryption', wb.decryption_finding_data, name_agg_decryption),
+    ], top_n=10, extra_candidates=software_candidates)
+    wb.create_top_findings_ws(top_findings, ws_name='Top 10 Findings',
+                               title=f"{hostname} - Top 10 Findings")
+
+    wb.create_combined_configuration_findings_ws(wb.configuration_finding_data, cfg_units, CFG_OVERVIEW_TEXT)
+    wb.create_combined_rule_findings_ws('Filtering', '#92CDDC', 'Filtering Findings', FILTERING_OVERVIEW_TEXT,
+                                         wb.filtering_finding_data, name_agg_filtering)
+    wb.create_combined_rule_findings_ws('Decryption', '#344DFB', 'Decryption Findings', DECRYPTION_OVERVIEW_TEXT,
+                                         wb.decryption_finding_data, name_agg_decryption)
+
+    wb.add_filtering_complete_ruleset_as_reviewed(fil_audit.security_rules)
+    wb.add_decryption_complete_ruleset_as_reviewed(dec_audit.decryption_rules)
+
+    address_dup_units = [(hostname, PaloAssessmentWorkbookV2.find_duplicate_object_values(fil_audit.get_address_objects()))]
+    service_dup_units = [(hostname, PaloAssessmentWorkbookV2.find_duplicate_object_values(fil_audit.get_service_objects()))]
+    wb.create_combined_duplicate_objects_ws('Duplicate Address Objects', '#92CDDC',
+                                             'Duplicate Address Objects', address_dup_units)
+    wb.create_combined_duplicate_objects_ws('Duplicate Service Objects', '#92CDDC',
+                                             'Duplicate Service Objects', service_dup_units)
+
+    wb.create_data_caveats_ws()
+    wb.save()
+
+    check_errors = (fil_audit.check_errors or []) + (cfg_audit.check_errors or []) + (dec_audit.check_errors or [])
+    wan_note = f" (auto-detected WAN zones: {', '.join(wan_zones) if wan_zones else 'none found'})"
+    if check_errors:
+        wan_note += f" — {len(check_errors)} individual check(s) skipped due to unexpected config structure: " + \
+            "; ".join(check_errors[:5]) + (" ..." if len(check_errors) > 5 else "")
+    return True, "OK" + wan_note, [(output_stub, wb.filename)]
+
+def _process_panorama(text: str, base_stub: str, excluded: list, serial_to_hostname: dict):
+    """
+    Runs on the threadpool. Returns (ok, message, [(label, workbook_path), ...])
+    — one entry per device-group successfully processed.
+
+    Shared by /generate-workbook (single Panorama file submitted directly —
+    see its docstring for why this path exists there too) and
+    /generate-workbook-batch.
+    """
+    root = ET.fromstring(text)
+    device_groups = pps.get_device_groups(root)
+    if not device_groups:
+        return False, "Panorama config detected, but no device-groups found.", []
+
+    stacks = pps.get_template_stacks(root)
+    dummy_cfg_for_parser = PaloConfiguration(ET.Element('config', {'version': 'n/a'}))
+    # Scoped to the real Panorama root (unlike dummy_cfg_for_parser, which
+    # only exists to borrow .parse_policy_rule) - used for Duplicate
+    # Address/Service Objects, which need get_device_group_*_objects
+    # against the actual <device-group> entries in this export.
+    root_cfg = PaloConfiguration(root)
+
+    results = []
+    dg_messages = []
+
+    for dg in device_groups:
+        dg_serials = pps.get_device_group_member_serials(root, dg)
+        # Resolve "Applicable Firewalls" to every firewall in this
+        # device-group's subtree (its own members plus every descendant
+        # device-group's members, since a rule set at this tier is
+        # inherited by every descendant device-group's firewalls too -
+        # not just this device-group's own direct members, which are
+        # often empty for organizational/parent device-groups).
+        dg_subtree_serials = pps.get_device_group_subtree_serials(root, dg)
+        dg_subtree_hostnames = [serial_to_hostname.get(s, s) for s in dg_subtree_serials]
+
+        # Skip device-groups with no rules AND no member devices — these
+        # are typically folder/organizational groups (e.g. "predefined",
+        # "cloud-firewalls") with nothing to assess, not real omissions.
+        sec_rules = pps.get_device_group_rules(root, dg, 'security', dummy_cfg_for_parser.parse_policy_rule, dg_subtree_hostnames)
+        dec_rules = pps.get_device_group_rules(root, dg, 'decryption', dummy_cfg_for_parser.parse_policy_rule, dg_subtree_hostnames)
+        if not sec_rules and not dec_rules and not dg_serials:
+            continue
+
+        stack_name = pps.match_stack_for_device_group(dg, stacks, dg_serials)
+        template_names = stacks[stack_name]["templates"] if stack_name else []
+        template_configs = pps.get_stack_template_configs(root, template_names) if template_names else []
+
+        conflicts = pps.find_known_field_conflicts(template_configs, template_names[:len(template_configs)]) if template_configs else []
+
+        zones = []
+        if template_configs:
+            view = pps.LayeredConfigView(template_configs)
+            zones = [z.attrib['name'] for z in view.findall(".//vsys/entry/zone/entry")]
+        wan_zones = guess_wan_zones(zones)
+
+        try:
+            fil_audit = PaloAuditSecurityPolicy(
+                ET.Element('config', {'version': 'n/a'}), wan_zones=wan_zones,
+                excluded_checks=excluded, security_rules_override=sec_rules
+            )
+            dec_audit = PaloAuditDecryptionPolicy(
+                ET.Element('config', {'version': 'n/a'}),
+                excluded_checks=excluded, decryption_rules_override=dec_rules
+            )
+
+            cfg_source = pps.LayeredConfigView(template_configs) if template_configs else ET.Element('config', {'version': 'n/a'})
+            cfg_audit = PaloAuditConfiguration(cfg_source, excluded_checks=excluded)
+
+            # Rule-level device_group/applicable_firewalls are already
+            # set directly by PaloPanoramaSplitter.get_device_group_rules
+            # (dg_subtree_hostnames) - no patching needed here, unlike
+            # the standalone path.
+            wb = PaloAssessmentWorkbookV2(f"{base_stub}__{dg}__{uuid.uuid4().hex[:6]}")
+
+            # No per-device-group PAN-OS version source exists in a raw
+            # Panorama export (version lives in Panorama's own device
+            # list, not under <device-group>) - Software tab stays the
+            # placeholder for this path, same as before.
+            wb.create_vulnerability_ws()
+
+            dg_hostnames = [serial_to_hostname.get(s, s) for s in dg_serials] or dg_subtree_hostnames
+            pan_os_note = (
+                "PAN-OS version is not present in a raw Panorama configuration export for an "
+                "individual device-group's member firewalls - only a per-firewall device-state "
+                "export or Panorama/MSP device-inventory export carries it. Left blank here, "
+                "not a report-generation gap."
+            )
+            model_note = (
+                "Model is not present in a raw Panorama configuration export - only a "
+                "Panorama/MSP device-inventory export carries it. Left blank here, not a "
+                "report-generation gap."
+            )
+            mgmt_note = (
+                "MGMT Address is not present in a raw Panorama configuration export for an "
+                "individual device-group's member firewalls - only a per-firewall device-state "
+                "export carries it. Left blank here, not a report-generation gap."
+            )
+            inventory_units = []
+            if dg_hostnames:
+                for hn in dg_hostnames:
+                    serial = next((s for s, h in serial_to_hostname.items() if h == hn), '')
+                    inventory_units.append({
+                        'device_name': hn,
+                        'model': '',
+                        'model_note': model_note,
+                        'pan_os': '',
+                        'pan_os_note': pan_os_note,
+                        # serial IS known here (resolved from dg_serials via
+                        # serial_to_hostname) - no caveat note needed unless
+                        # it couldn't be resolved either.
+                        'serial': serial,
+                        'serial_note': None if serial else (
+                            "Serial Number could not be resolved for this device-group's member "
+                            "- no matching entry was found in this batch's serial-to-hostname map."
+                        ),
+                        'mgmt_address': '',
+                        'mgmt_address_note': mgmt_note,
+                        'device_group': dg,
+                        'template': stack_name or '',
+                        'gp_agent': 'N/A',
+                        'config_date': '',
+                        'ha': 'Unknown',
+                    })
+            else:
+                # Organizational device-group with rules but no direct
+                # members of its own (inherited by descendant
+                # device-groups) - still worth one row so the device-
+                # group itself isn't silently missing from the inventory.
+                inventory_units.append({
+                    'device_name': dg,
+                    'model': '', 'model_note': model_note,
+                    'pan_os': '', 'pan_os_note': pan_os_note,
+                    'serial': '', 'mgmt_address': '', 'mgmt_address_note': mgmt_note,
+                    'device_group': dg, 'template': stack_name or '',
+                    'gp_agent': 'N/A', 'config_date': '', 'ha': 'Unknown',
+                })
+            total_rules_text = f"{len(sec_rules):,} security + {len(dec_rules):,} decryption"
+            wb.create_in_scope_inventory_ws(inventory_units, total_rules=total_rules_text)
+
+            cfg_units = [(dg, dg_hostnames or [dg], cfg_audit.cfg_findings)]
+            cfg_aggregated = wb.build_aggregated_cfg_findings(cfg_units)
+            name_agg_filtering = wb.build_aggregated_rule_findings_by_name(fil_audit.security_rules)
+            name_agg_decryption = wb.build_aggregated_rule_findings_by_name(dec_audit.decryption_rules)
+
+            top_findings = wb.build_top_findings([
+                ('Configuration', wb.configuration_finding_data, cfg_aggregated),
+                ('Filtering', wb.filtering_finding_data, name_agg_filtering),
+                ('Decryption', wb.decryption_finding_data, name_agg_decryption),
+            ], top_n=10)
+            wb.create_top_findings_ws(top_findings, ws_name='Top 10 Findings',
+                                       title=f"{dg} - Top 10 Findings")
+
+            wb.create_combined_configuration_findings_ws(wb.configuration_finding_data, cfg_units, CFG_OVERVIEW_TEXT)
+            wb.create_combined_rule_findings_ws('Filtering', '#92CDDC', 'Filtering Findings', FILTERING_OVERVIEW_TEXT,
+                                                 wb.filtering_finding_data, name_agg_filtering)
+            wb.create_combined_rule_findings_ws('Decryption', '#344DFB', 'Decryption Findings', DECRYPTION_OVERVIEW_TEXT,
+                                                 wb.decryption_finding_data, name_agg_decryption)
+
+            wb.add_filtering_complete_ruleset_as_reviewed(fil_audit.security_rules)
+            wb.add_decryption_complete_ruleset_as_reviewed(dec_audit.decryption_rules)
+
+            # Duplicate Address/Service Objects: scoped to this device-
+            # group's own object set (matching the sample's per-unit
+            # layout - device-group scope here, not fleet-wide).
+            dg_addr = root_cfg.get_device_group_address_objects(dg)
+            dg_svc = root_cfg.get_device_group_service_objects(dg)
+            address_dup_units = [(dg, PaloAssessmentWorkbookV2.find_duplicate_object_values(dg_addr))]
+            service_dup_units = [(dg, PaloAssessmentWorkbookV2.find_duplicate_object_values(dg_svc))]
+            wb.create_combined_duplicate_objects_ws('Duplicate Address Objects', '#92CDDC',
+                                                     'Duplicate Address Objects', address_dup_units)
+            wb.create_combined_duplicate_objects_ws('Duplicate Service Objects', '#92CDDC',
+                                                     'Duplicate Service Objects', service_dup_units)
+
+            wb.create_data_caveats_ws()
+            wb.save()
+
+            results.append((dg, wb.filename))
+
+            note_parts = [f"{len(sec_rules)} security rule(s), {len(dec_rules)} decryption rule(s)"]
+            if dg_serials:
+                hostnames = [serial_to_hostname.get(s, s) for s in dg_serials]
+                note_parts.append(f"member firewall(s): {', '.join(hostnames)}")
+            if stack_name:
+                note_parts.append(f"config checks from template-stack '{stack_name}' ({len(template_configs)}/{len(template_names)} templates resolved)")
+            else:
+                note_parts.append("no matching template-stack found — configuration-level checks skipped for this device-group")
+            if wan_zones:
+                note_parts.append(f"auto-detected WAN zones: {', '.join(wan_zones)}")
+            check_errors = (fil_audit.check_errors or []) + (dec_audit.check_errors or []) + (cfg_audit.check_errors or [])
+            if check_errors:
+                note_parts.append(f"{len(check_errors)} check(s) skipped due to unexpected config structure")
+            if conflicts:
+                note_parts.append(
+                    f"MANUAL REVIEW NEEDED — {len(conflicts)} config field(s) disagree across templates in this stack: "
+                    + "; ".join(conflicts[:3]) + (" ..." if len(conflicts) > 3 else "")
+                )
+            dg_messages.append(f"    [{dg}] " + " | ".join(note_parts))
+        except Exception as e:
+            dg_messages.append(f"    [{dg}] FAILED: {e}")
+
+    if not results:
+        return False, "Panorama config detected, but no device-group produced a workbook (all empty or failed).", []
+
+    summary = f"Panorama config split into {len(results)} device-group workbook(s):\n" + "\n".join(dg_messages)
+    return True, summary, results
+
+def _process_one(filename: str, text: str, output_stub: str, excluded: list, serial_to_hostname: dict):
+    if not text.lstrip().startswith('<') and '<config' not in text[:2000]:
+        return False, "Not a valid Palo Alto/Panorama XML config (failed content check).", []
+
+    if _is_panorama_text(text):
+        return _process_panorama(text, output_stub, excluded, serial_to_hostname)
+    return _process_standalone(text, output_stub, excluded)
+
 router = APIRouter()
 
 @router.get("/finding-data")
@@ -98,6 +433,28 @@ async def palo_validate(file: UploadFile = File(...)):
 
 @router.post("/generate-workbook")
 async def palo_generate(file: UploadFile = File(...), untrusted_criteria=Form(...), excluded_checks=Form(...)):
+    """
+    Single-file assessment. Returns one .xlsx for a standalone firewall
+    config.
+
+    If the uploaded file turns out to be a raw Panorama export (device-
+    groups/templates present), this is silently rerouted to the same
+    device-group-split logic /generate-workbook-batch uses, and a .zip
+    (one workbook per device-group, plus a batch_summary.txt) is returned
+    instead of a single .xlsx.
+
+    This reroute exists because, before it, a Panorama config dropped
+    into the single-file flow fell through to a flat XPath rule parse
+    with every device-group's rules merged into one undifferentiated
+    list attributed only to the literal hostname "Panorama" - no per-
+    device-group/per-firewall attribution at all (confirmed against a
+    real customer export: ~50 real firewalls' worth of findings collapsed
+    into one "Panorama" row). /validate's is_panorama flag only drove an
+    informational note in the UI, not a hard redirect - and the packaged
+    standalone build's index.html has no Batch-mode UI to redirect a user
+    to even if it had tried. Auto-splitting here closes the gap no matter
+    which frontend or button the user used to get here.
+    """
     print(f'started assessment of {file.filename}')
 
     if file.content_type != 'text/xml':
@@ -108,6 +465,9 @@ async def palo_generate(file: UploadFile = File(...), untrusted_criteria=Form(..
     text = data.decode()
     excluded = json.loads(excluded_checks)
     wan      = json.loads(untrusted_criteria)
+
+    if await run_in_threadpool(_is_panorama_text, text):
+        return await _generate_panorama_zip_response(file.filename, filename, text, excluded)
 
     def _run_assessment():
         fil_audit = PaloAuditSecurityPolicy(text, wan_zones=wan, excluded_checks=excluded)
@@ -227,6 +587,46 @@ async def palo_generate(file: UploadFile = File(...), untrusted_criteria=Form(..
     return FileResponse(wb.filename, headers=headers, status_code=200, filename=filename,
                         background=BackgroundTask(remove_file, wb.filename))
 
+async def _generate_panorama_zip_response(display_name: str, output_stub: str, text: str, excluded: list):
+    """
+    Shared by /generate-workbook (a lone Panorama file dropped into the
+    single-file flow - no sibling per-firewall files exist to resolve
+    serials to hostnames, so serial_to_hostname is empty here, unlike the
+    batch endpoint) to produce the same device-group-split .zip output
+    /generate-workbook-batch would for this same file.
+    """
+    batch_dir = tempfile.mkdtemp(prefix="palo_panorama_")
+    zip_path = os.path.join(batch_dir, "firewall_assessment_batch.zip")
+
+    try:
+        ok, msg, wb_entries = await run_in_threadpool(_process_one, display_name, text, output_stub, excluded, {})
+    except Exception as e:
+        ok, msg, wb_entries = False, f"Unhandled error during assessment: {e}", []
+
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        if ok and wb_entries:
+            for label, wb_path in wb_entries:
+                safe_label = "".join(c if c.isalnum() or c in "-_." else "_" for c in str(label))
+                zf.write(wb_path, arcname=f"{safe_label}.xlsx")
+                remove_file(wb_path)
+            summary = f"[OK] {display_name}: {msg}"
+        else:
+            summary = f"[SKIPPED] {display_name}: {msg}"
+        header = (
+            f"Firewall Assessment Batch Summary\n"
+            f"Panorama config detected in single-file upload - automatically split into "
+            f"per-device-group workbooks (see /generate-workbook's docstring).\n"
+            + "-" * 60 + "\n"
+        )
+        zf.writestr("batch_summary.txt", header + summary + "\n")
+
+    print(f'finished assessment of {display_name} (Panorama, auto-split to zip)')
+
+    headers = {'Content-Disposition': 'attachment; filename=firewall_assessment_batch.zip'}
+    return FileResponse(zip_path, headers=headers, status_code=200,
+                        filename="firewall_assessment_batch.zip", media_type="application/zip",
+                        background=BackgroundTask(remove_dir, batch_dir))
+
 @router.post("/generate-workbook-batch")
 async def palo_generate_batch(files: List[UploadFile] = File(...), excluded_checks=Form(...)):
     """
@@ -289,321 +689,6 @@ async def palo_generate_batch(files: List[UploadFile] = File(...), excluded_chec
     all_filenames = [f.filename or "" for f in files]
     serial_to_hostname = pps.build_serial_to_hostname_map(all_filenames)
 
-    def _process_standalone(text: str, output_stub: str):
-        """Runs on the threadpool. Returns (ok, message, [workbook_paths])."""
-        config = PaloConfiguration(text)
-        if not config.hostname:
-            return False, "Invalid configuration, hostname not found.", []
-        if not config.security_rules:
-            return False, "Invalid configuration, firewall rules not found.", []
-
-        wan_zones = guess_wan_zones(config.zones)
-
-        fil_audit = PaloAuditSecurityPolicy(text, wan_zones=wan_zones, excluded_checks=excluded)
-        cfg_audit = PaloAuditConfiguration(text, excluded_checks=excluded)
-        dec_audit = PaloAuditDecryptionPolicy(text, excluded_checks=excluded)
-
-        hostname = fil_audit.hostname or output_stub
-        _patch_standalone_rule_attribution(fil_audit.security_rules, hostname)
-        _patch_standalone_rule_attribution(dec_audit.decryption_rules, hostname)
-
-        wb = PaloAssessmentWorkbookV2(output_stub)
-
-        profile = _software_profile_or_none(fil_audit.version)
-        if profile is not None:
-            wb.create_vulnerability_ws(
-                vulnerability_findings=profile['findings'],
-                installed_version=profile['installed'],
-                recommended_version=profile['recommended'],
-                eol_info=profile['eol'],
-            )
-        else:
-            wb.create_vulnerability_ws()
-
-        inventory_unit = {
-            'device_name': hostname,
-            'model': '',
-            'model_note': (
-                "Model is not present in a standard Palo Alto firewall configuration export "
-                "(running-config.xml/device-state export) - only a Panorama or MSP device-"
-                "inventory export carries it. Left blank here, not a report-generation gap."
-            ),
-            'pan_os': fil_audit.version or '',
-            'serial': '',
-            'serial_note': (
-                "Serial Number is not present in a standard Palo Alto firewall configuration "
-                "export - only a Panorama or MSP device-inventory export carries it. Left "
-                "blank here, not a report-generation gap."
-            ),
-            'mgmt_address': fil_audit.management_address or '',
-            'device_group': '',
-            'template': '',
-            'gp_agent': 'N/A',
-            'config_date': '',
-            'ha': 'Yes' if fil_audit.ha_enabled else ('No' if fil_audit.ha_enabled is False else 'Unknown'),
-        }
-        total_rules_text = f"{len(fil_audit.security_rules):,} security + {len(dec_audit.decryption_rules):,} decryption"
-        wb.create_in_scope_inventory_ws([inventory_unit], total_rules=total_rules_text)
-
-        cfg_units = [(hostname, [hostname], cfg_audit.cfg_findings)]
-        cfg_aggregated = wb.build_aggregated_cfg_findings(cfg_units)
-        name_agg_filtering = wb.build_aggregated_rule_findings_by_name(fil_audit.security_rules)
-        name_agg_decryption = wb.build_aggregated_rule_findings_by_name(dec_audit.decryption_rules)
-
-        software_candidates = []
-        if profile is not None and fil_audit.version:
-            software_candidates = pvl.build_software_top_finding_candidates({fil_audit.version: [hostname]})
-
-        top_findings = wb.build_top_findings([
-            ('Configuration', wb.configuration_finding_data, cfg_aggregated),
-            ('Filtering', wb.filtering_finding_data, name_agg_filtering),
-            ('Decryption', wb.decryption_finding_data, name_agg_decryption),
-        ], top_n=10, extra_candidates=software_candidates)
-        wb.create_top_findings_ws(top_findings, ws_name='Top 10 Findings',
-                                   title=f"{hostname} - Top 10 Findings")
-
-        wb.create_combined_configuration_findings_ws(wb.configuration_finding_data, cfg_units, CFG_OVERVIEW_TEXT)
-        wb.create_combined_rule_findings_ws('Filtering', '#92CDDC', 'Filtering Findings', FILTERING_OVERVIEW_TEXT,
-                                             wb.filtering_finding_data, name_agg_filtering)
-        wb.create_combined_rule_findings_ws('Decryption', '#344DFB', 'Decryption Findings', DECRYPTION_OVERVIEW_TEXT,
-                                             wb.decryption_finding_data, name_agg_decryption)
-
-        wb.add_filtering_complete_ruleset_as_reviewed(fil_audit.security_rules)
-        wb.add_decryption_complete_ruleset_as_reviewed(dec_audit.decryption_rules)
-
-        address_dup_units = [(hostname, PaloAssessmentWorkbookV2.find_duplicate_object_values(fil_audit.get_address_objects()))]
-        service_dup_units = [(hostname, PaloAssessmentWorkbookV2.find_duplicate_object_values(fil_audit.get_service_objects()))]
-        wb.create_combined_duplicate_objects_ws('Duplicate Address Objects', '#92CDDC',
-                                                 'Duplicate Address Objects', address_dup_units)
-        wb.create_combined_duplicate_objects_ws('Duplicate Service Objects', '#92CDDC',
-                                                 'Duplicate Service Objects', service_dup_units)
-
-        wb.create_data_caveats_ws()
-        wb.save()
-
-        check_errors = (fil_audit.check_errors or []) + (cfg_audit.check_errors or []) + (dec_audit.check_errors or [])
-        wan_note = f" (auto-detected WAN zones: {', '.join(wan_zones) if wan_zones else 'none found'})"
-        if check_errors:
-            wan_note += f" — {len(check_errors)} individual check(s) skipped due to unexpected config structure: " + \
-                "; ".join(check_errors[:5]) + (" ..." if len(check_errors) > 5 else "")
-        return True, "OK" + wan_note, [(output_stub, wb.filename)]
-
-    def _process_panorama(text: str, base_stub: str):
-        """
-        Runs on the threadpool. Returns (ok, message, [(label, workbook_path), ...])
-        — one entry per device-group successfully processed.
-        """
-        root = ET.fromstring(text)
-        device_groups = pps.get_device_groups(root)
-        if not device_groups:
-            return False, "Panorama config detected, but no device-groups found.", []
-
-        stacks = pps.get_template_stacks(root)
-        dummy_cfg_for_parser = PaloConfiguration(ET.Element('config', {'version': 'n/a'}))
-        # Scoped to the real Panorama root (unlike dummy_cfg_for_parser, which
-        # only exists to borrow .parse_policy_rule) - used for Duplicate
-        # Address/Service Objects, which need get_device_group_*_objects
-        # against the actual <device-group> entries in this export.
-        root_cfg = PaloConfiguration(root)
-
-        results = []
-        dg_messages = []
-
-        for dg in device_groups:
-            dg_serials = pps.get_device_group_member_serials(root, dg)
-            # Resolve "Applicable Firewalls" to every firewall in this
-            # device-group's subtree (its own members plus every descendant
-            # device-group's members, since a rule set at this tier is
-            # inherited by every descendant device-group's firewalls too -
-            # not just this device-group's own direct members, which are
-            # often empty for organizational/parent device-groups).
-            dg_subtree_serials = pps.get_device_group_subtree_serials(root, dg)
-            dg_subtree_hostnames = [serial_to_hostname.get(s, s) for s in dg_subtree_serials]
-
-            # Skip device-groups with no rules AND no member devices — these
-            # are typically folder/organizational groups (e.g. "predefined",
-            # "cloud-firewalls") with nothing to assess, not real omissions.
-            sec_rules = pps.get_device_group_rules(root, dg, 'security', dummy_cfg_for_parser.parse_policy_rule, dg_subtree_hostnames)
-            dec_rules = pps.get_device_group_rules(root, dg, 'decryption', dummy_cfg_for_parser.parse_policy_rule, dg_subtree_hostnames)
-            if not sec_rules and not dec_rules and not dg_serials:
-                continue
-
-            stack_name = pps.match_stack_for_device_group(dg, stacks, dg_serials)
-            template_names = stacks[stack_name]["templates"] if stack_name else []
-            template_configs = pps.get_stack_template_configs(root, template_names) if template_names else []
-
-            conflicts = pps.find_known_field_conflicts(template_configs, template_names[:len(template_configs)]) if template_configs else []
-
-            zones = []
-            if template_configs:
-                view = pps.LayeredConfigView(template_configs)
-                zones = [z.attrib['name'] for z in view.findall(".//vsys/entry/zone/entry")]
-            wan_zones = guess_wan_zones(zones)
-
-            try:
-                fil_audit = PaloAuditSecurityPolicy(
-                    ET.Element('config', {'version': 'n/a'}), wan_zones=wan_zones,
-                    excluded_checks=excluded, security_rules_override=sec_rules
-                )
-                dec_audit = PaloAuditDecryptionPolicy(
-                    ET.Element('config', {'version': 'n/a'}),
-                    excluded_checks=excluded, decryption_rules_override=dec_rules
-                )
-
-                cfg_source = pps.LayeredConfigView(template_configs) if template_configs else ET.Element('config', {'version': 'n/a'})
-                cfg_audit = PaloAuditConfiguration(cfg_source, excluded_checks=excluded)
-
-                # Rule-level device_group/applicable_firewalls are already
-                # set directly by PaloPanoramaSplitter.get_device_group_rules
-                # (dg_subtree_hostnames) - no patching needed here, unlike
-                # the standalone path.
-                wb = PaloAssessmentWorkbookV2(f"{base_stub}__{dg}__{uuid.uuid4().hex[:6]}")
-
-                # No per-device-group PAN-OS version source exists in a raw
-                # Panorama export (version lives in Panorama's own device
-                # list, not under <device-group>) - Software tab stays the
-                # placeholder for this path, same as before.
-                wb.create_vulnerability_ws()
-
-                dg_hostnames = [serial_to_hostname.get(s, s) for s in dg_serials] or dg_subtree_hostnames
-                pan_os_note = (
-                    "PAN-OS version is not present in a raw Panorama configuration export for an "
-                    "individual device-group's member firewalls - only a per-firewall device-state "
-                    "export or Panorama/MSP device-inventory export carries it. Left blank here, "
-                    "not a report-generation gap."
-                )
-                model_note = (
-                    "Model is not present in a raw Panorama configuration export - only a "
-                    "Panorama/MSP device-inventory export carries it. Left blank here, not a "
-                    "report-generation gap."
-                )
-                mgmt_note = (
-                    "MGMT Address is not present in a raw Panorama configuration export for an "
-                    "individual device-group's member firewalls - only a per-firewall device-state "
-                    "export carries it. Left blank here, not a report-generation gap."
-                )
-                inventory_units = []
-                if dg_hostnames:
-                    for hn in dg_hostnames:
-                        serial = next((s for s, h in serial_to_hostname.items() if h == hn), '')
-                        inventory_units.append({
-                            'device_name': hn,
-                            'model': '',
-                            'model_note': model_note,
-                            'pan_os': '',
-                            'pan_os_note': pan_os_note,
-                            # serial IS known here (resolved from dg_serials via
-                            # serial_to_hostname) - no caveat note needed unless
-                            # it couldn't be resolved either.
-                            'serial': serial,
-                            'serial_note': None if serial else (
-                                "Serial Number could not be resolved for this device-group's member "
-                                "- no matching entry was found in this batch's serial-to-hostname map."
-                            ),
-                            'mgmt_address': '',
-                            'mgmt_address_note': mgmt_note,
-                            'device_group': dg,
-                            'template': stack_name or '',
-                            'gp_agent': 'N/A',
-                            'config_date': '',
-                            'ha': 'Unknown',
-                        })
-                else:
-                    # Organizational device-group with rules but no direct
-                    # members of its own (inherited by descendant
-                    # device-groups) - still worth one row so the device-
-                    # group itself isn't silently missing from the inventory.
-                    inventory_units.append({
-                        'device_name': dg,
-                        'model': '', 'model_note': model_note,
-                        'pan_os': '', 'pan_os_note': pan_os_note,
-                        'serial': '', 'mgmt_address': '', 'mgmt_address_note': mgmt_note,
-                        'device_group': dg, 'template': stack_name or '',
-                        'gp_agent': 'N/A', 'config_date': '', 'ha': 'Unknown',
-                    })
-                total_rules_text = f"{len(sec_rules):,} security + {len(dec_rules):,} decryption"
-                wb.create_in_scope_inventory_ws(inventory_units, total_rules=total_rules_text)
-
-                cfg_units = [(dg, dg_hostnames or [dg], cfg_audit.cfg_findings)]
-                cfg_aggregated = wb.build_aggregated_cfg_findings(cfg_units)
-                name_agg_filtering = wb.build_aggregated_rule_findings_by_name(fil_audit.security_rules)
-                name_agg_decryption = wb.build_aggregated_rule_findings_by_name(dec_audit.decryption_rules)
-
-                top_findings = wb.build_top_findings([
-                    ('Configuration', wb.configuration_finding_data, cfg_aggregated),
-                    ('Filtering', wb.filtering_finding_data, name_agg_filtering),
-                    ('Decryption', wb.decryption_finding_data, name_agg_decryption),
-                ], top_n=10)
-                wb.create_top_findings_ws(top_findings, ws_name='Top 10 Findings',
-                                           title=f"{dg} - Top 10 Findings")
-
-                wb.create_combined_configuration_findings_ws(wb.configuration_finding_data, cfg_units, CFG_OVERVIEW_TEXT)
-                wb.create_combined_rule_findings_ws('Filtering', '#92CDDC', 'Filtering Findings', FILTERING_OVERVIEW_TEXT,
-                                                     wb.filtering_finding_data, name_agg_filtering)
-                wb.create_combined_rule_findings_ws('Decryption', '#344DFB', 'Decryption Findings', DECRYPTION_OVERVIEW_TEXT,
-                                                     wb.decryption_finding_data, name_agg_decryption)
-
-                wb.add_filtering_complete_ruleset_as_reviewed(fil_audit.security_rules)
-                wb.add_decryption_complete_ruleset_as_reviewed(dec_audit.decryption_rules)
-
-                # Duplicate Address/Service Objects: scoped to this device-
-                # group's own object set (matching the sample's per-unit
-                # layout - device-group scope here, not fleet-wide).
-                dg_addr = root_cfg.get_device_group_address_objects(dg)
-                dg_svc = root_cfg.get_device_group_service_objects(dg)
-                address_dup_units = [(dg, PaloAssessmentWorkbookV2.find_duplicate_object_values(dg_addr))]
-                service_dup_units = [(dg, PaloAssessmentWorkbookV2.find_duplicate_object_values(dg_svc))]
-                wb.create_combined_duplicate_objects_ws('Duplicate Address Objects', '#92CDDC',
-                                                         'Duplicate Address Objects', address_dup_units)
-                wb.create_combined_duplicate_objects_ws('Duplicate Service Objects', '#92CDDC',
-                                                         'Duplicate Service Objects', service_dup_units)
-
-                wb.create_data_caveats_ws()
-                wb.save()
-
-                results.append((dg, wb.filename))
-
-                note_parts = [f"{len(sec_rules)} security rule(s), {len(dec_rules)} decryption rule(s)"]
-                if dg_serials:
-                    hostnames = [serial_to_hostname.get(s, s) for s in dg_serials]
-                    note_parts.append(f"member firewall(s): {', '.join(hostnames)}")
-                if stack_name:
-                    note_parts.append(f"config checks from template-stack '{stack_name}' ({len(template_configs)}/{len(template_names)} templates resolved)")
-                else:
-                    note_parts.append("no matching template-stack found — configuration-level checks skipped for this device-group")
-                if wan_zones:
-                    note_parts.append(f"auto-detected WAN zones: {', '.join(wan_zones)}")
-                check_errors = (fil_audit.check_errors or []) + (dec_audit.check_errors or []) + (cfg_audit.check_errors or [])
-                if check_errors:
-                    note_parts.append(f"{len(check_errors)} check(s) skipped due to unexpected config structure")
-                if conflicts:
-                    note_parts.append(
-                        f"MANUAL REVIEW NEEDED — {len(conflicts)} config field(s) disagree across templates in this stack: "
-                        + "; ".join(conflicts[:3]) + (" ..." if len(conflicts) > 3 else "")
-                    )
-                dg_messages.append(f"    [{dg}] " + " | ".join(note_parts))
-            except Exception as e:
-                dg_messages.append(f"    [{dg}] FAILED: {e}")
-
-        if not results:
-            return False, "Panorama config detected, but no device-group produced a workbook (all empty or failed).", []
-
-        summary = f"Panorama config split into {len(results)} device-group workbook(s):\n" + "\n".join(dg_messages)
-        return True, summary, results
-
-    def _process_one(filename: str, text: str, output_stub: str):
-        if not text.lstrip().startswith('<') and '<config' not in text[:2000]:
-            return False, "Not a valid Palo Alto/Panorama XML config (failed content check).", []
-
-        root = ET.fromstring(text)
-        is_panorama = (
-            root.find('devices/entry/template/entry') is not None or
-            root.find('devices/entry/device-group/entry') is not None
-        )
-        if is_panorama:
-            return _process_panorama(text, output_stub)
-        return _process_standalone(text, output_stub)
-
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for file in files:
             display_name = file.filename or "unknown"
@@ -619,7 +704,9 @@ async def palo_generate_batch(files: List[UploadFile] = File(...), excluded_chec
             unique_stub = f"{output_stub}__{uuid.uuid4().hex[:8]}"
 
             try:
-                ok, msg, wb_entries = await run_in_threadpool(_process_one, display_name, text, unique_stub)
+                ok, msg, wb_entries = await run_in_threadpool(
+                    _process_one, display_name, text, unique_stub, excluded, serial_to_hostname
+                )
             except Exception as e:
                 ok, msg, wb_entries = False, f"Unhandled error during assessment: {e}", []
 
