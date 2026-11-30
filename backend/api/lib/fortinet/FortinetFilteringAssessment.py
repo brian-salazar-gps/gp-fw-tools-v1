@@ -58,6 +58,13 @@ class FortinetFilteringAssessment(FortinetConfig):
         
     def parse_firewall_rules(self):
         for _, rule in self.firewall_rules.items():
+            # FortiOS omits `set status` entirely when a policy is enabled
+            # (enable is the implicit default) and only writes
+            # `set status disable` for rules an admin explicitly turned off.
+            # Normalize that here so every downstream check/report can do a
+            # plain rule.get("status") == "enable"/"disable" without each
+            # one re-guessing the default and getting it backwards.
+            rule.setdefault("status", "enable")
             rule["findings"] = []
             rule["parsed_combined_services"] = f"{rule.get('service', '')} {rule.get('internet-service-name', '')}".strip()
             rule["parsed_combined_dst"] = f"{rule.get('dstaddr', '')} {rule.get('internet-service-name', '')}".strip()
