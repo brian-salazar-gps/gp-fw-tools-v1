@@ -145,9 +145,9 @@
            ondragover="onDragOver(event,'asm-drop')" ondragleave="onDragLeave(event,'asm-drop')" ondrop="onDrop(event)">
         <div class="icon">📄</div>
         <p id="asm-drop-label">Drag &amp; Drop Config Here</p>
-        <p class="hint" id="asm-drop-hint">Palo Alto (.xml) &nbsp;|&nbsp; Fortinet (.txt) &nbsp;|&nbsp; Cisco ASA (.txt)</p>
+        <p class="hint" id="asm-drop-hint">Palo Alto (.xml) &nbsp;|&nbsp; Fortinet (.txt) &nbsp;|&nbsp; Cisco ASA (.txt) &nbsp;&mdash;&nbsp; drop multiple files to switch to batch mode</p>
       </div>
-      <input type="file" id="asm-file" accept=".xml,.txt,.conf,.cfg"/>
+      <input type="file" id="asm-file" accept=".xml,.txt,.conf,.cfg" multiple/>
       <div class="loader-wrap" id="asm-parse-loader">
         <div class="spinner" style="display:block;width:40px;height:40px;border-width:4px"></div>
         <p id="asm-parse-msg">Detecting vendor and validating configuration…</p>
@@ -236,12 +236,24 @@ function onDrop(e) {
     }
   }
 
-  const file = e.dataTransfer.files && e.dataTransfer.files[0];
-  if (!file) {
+  const files = Array.from(e.dataTransfer.files || []);
+  if (files.length === 0) {
     alert('No readable file was dropped. If you dropped a folder, switch to "Batch (Folder)" mode above.');
     return;
   }
-  asmSetFile(file);
+
+  // Multiple files dropped on the single-config zone - this used to
+  // silently take files[0] and drop everything else with no warning at
+  // all (the bug a user hit trying to drop several Fortinet configs at
+  // once). Batch mode already handles any number of files of any mix of
+  // vendors correctly, so reroute there instead of discarding the rest.
+  if (files.length > 1) {
+    asmSwitchMode('batch');
+    asmBatchSetFiles(files);
+    return;
+  }
+
+  asmSetFile(files[0]);
 }
 
 const asmState = {
@@ -252,10 +264,10 @@ const asmState = {
 let asmVendor = 'auto'; // tracks selected tab; 'auto' = let tool detect
 
 const asmHints = {
-  auto:     { title: 'Auto-Detect — Drop Config',  hint: 'Drop any firewall config and the vendor will be identified automatically.', dropHint: 'Palo Alto (.xml) | Fortinet (.txt) | Cisco ASA (.txt)' },
-  palo:     { title: 'Palo Alto — Drop Config',    hint: 'Drop the PAN-OS or Panorama running-config XML file below.',               dropHint: 'Palo Alto: .xml file' },
-  fortinet: { title: 'Fortinet — Drop Config',     hint: 'Drop the FortiOS config .txt file below.',                                 dropHint: 'Fortinet: .txt file' },
-  asa:      { title: 'Cisco ASA — Drop Config',    hint: 'Drop the ASA show running-config or show tech-support .txt file below.',   dropHint: 'Cisco ASA: .txt file' },
+  auto:     { title: 'Auto-Detect — Drop Config',  hint: 'Drop any firewall config and the vendor will be identified automatically.', dropHint: 'Palo Alto (.xml) | Fortinet (.txt) | Cisco ASA (.txt) — drop multiple files to switch to batch mode' },
+  palo:     { title: 'Palo Alto — Drop Config',    hint: 'Drop the PAN-OS or Panorama running-config XML file below.',               dropHint: 'Palo Alto: .xml file — drop multiple files to switch to batch mode' },
+  fortinet: { title: 'Fortinet — Drop Config',     hint: 'Drop the FortiOS config .txt file below.',                                 dropHint: 'Fortinet: .txt file — drop multiple files to switch to batch mode' },
+  asa:      { title: 'Cisco ASA — Drop Config',    hint: 'Drop the ASA show running-config or show tech-support .txt file below.',   dropHint: 'Cisco ASA: .txt file — drop multiple files to switch to batch mode' },
 };
 
 // Client-side vendor sniff — mirrors sanitizer.py detect_vendor()
@@ -294,7 +306,17 @@ function asmSwitchVendor(v) {
   }
 }
 
-document.getElementById('asm-file').addEventListener('change', e => { if (e.target.files[0]) asmSetFile(e.target.files[0]); });
+document.getElementById('asm-file').addEventListener('change', e => {
+  const files = Array.from(e.target.files || []);
+  if (files.length === 0) return;
+  // Same multi-file reroute as onDrop - see its comment.
+  if (files.length > 1) {
+    asmSwitchMode('batch');
+    asmBatchSetFiles(files);
+    return;
+  }
+  asmSetFile(files[0]);
+});
 
 function asmSetFile(file) {
   document.getElementById('asm-parse-loader').classList.add('visible');

@@ -18,6 +18,14 @@
   screen never read the backend's WAN-zone suggestion. Now wired up: the
   suggested zones are pre-selected when the toggle is checked, and the
   user can still override by clicking any zone.
+- **Single-config upload silently dropped every file but the first.**
+  The "Single Config" drop zone/file picker only ever read
+  `files[0]` — dropping or selecting 2+ configs (e.g. several Fortinet
+  files at once) silently assessed just one with no warning at all. The
+  batch endpoints already supported any number of files of any vendor
+  mix correctly; the single-config zone just never routed to them. Now,
+  dropping/selecting 2+ files there automatically switches to Batch mode
+  and loads all of them instead of discarding the rest.
 
 ### New
 
