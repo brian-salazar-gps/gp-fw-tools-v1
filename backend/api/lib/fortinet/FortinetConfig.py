@@ -29,9 +29,35 @@ class NestedDict(dict):
             current.setdefault(config_item, value)
 
 
+_CONFIG_VERSION_RE = re.compile(r'^#config-version=([^-]+)-', re.IGNORECASE)
+_CONFIG_VERSION_FULL_RE = re.compile(r'^#config-version=([^:]+):', re.IGNORECASE)
+
+
 class FortinetConfig:
     def __init__(self, configuration: str):
+        # Keep the raw lines around (not just the parsed `config`/`edit`/`set`
+        # tree) so we can read the `#config-version=` comment header, which
+        # the block parser below ignores entirely since it isn't a
+        # config/edit/set line.
+        self._raw_lines = list(configuration)
         self.configuration = self.parse_full_configuration(configuration)
+
+    @property
+    def model(self):
+        '''
+        FortiGate config backups never include the device serial number
+        (only `get system status` on a live device does), but the very
+        first line of every backup is a `#config-version=` comment that
+        encodes the model, e.g.:
+            #config-version=FG100D-5.04-FW-build1064-160608:opmode=1:vdom=0
+        Returns the model token (e.g. "FG100D"), or None if the header is
+        missing or doesn't match the expected format.
+        '''
+        for line in self._raw_lines:
+            match = _CONFIG_VERSION_RE.match(_clean_line(line))
+            if match:
+                return match.group(1)
+        return None
 
     @property
     def hostname(self):

@@ -54,7 +54,8 @@ async def asa_validate(file: UploadFile = File(...)):
 
     return JSONResponse(
         content={"validated": True, "msg": "File validated successfully.",
-                 "interfaces": [i.text[10:] for i in config.interfaces]},
+                 "interfaces": [i.text[10:] for i in config.interfaces],
+                 "suggested_untrusted": guess_wan_zones([i.text[10:] for i in config.interfaces])},
         background=BackgroundTask(config.delete_temporary_config_file)
     )
 

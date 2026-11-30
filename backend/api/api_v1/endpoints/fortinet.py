@@ -47,7 +47,12 @@ async def fortinet_validate(file: UploadFile = File(...)):
     if not config.firewall_rules:
         return {"validated": False, "msg": "Invalid configuration, firewall rules not found."}
 
-    return {"validated": True, "msg": "File validated successfully.", "interfaces": config.interfaces}
+    return {
+        "validated": True,
+        "msg": "File validated successfully.",
+        "interfaces": config.interfaces,
+        "suggested_untrusted": guess_wan_zones(config.interfaces),
+    }
 
 @router.post("/generate-workbook")
 async def fortinet_generate(file: UploadFile = File(...), untrusted_criteria=Form(...), excluded_checks=Form(...)):

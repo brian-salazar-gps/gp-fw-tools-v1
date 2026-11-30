@@ -32,6 +32,14 @@ class AsaConfig():
     @property
     def serial_number(self):
         return self.configuration.re_match_iter_typed(r"^\:\sSerial Number\:\s(\S+)")
+
+    @property
+    def model(self):
+        # Real ASA config headers include a comment line like:
+        #   : Hardware:   ASA5520, 2048 MB RAM, CPU Pentium 4 Celeron 2000 MHz
+        # The model is the token up to the first comma.
+        hardware = self.configuration.re_match_iter_typed(r"^\:\sHardware\:\s+([^,]+)")
+        return hardware.strip() if hardware else hardware
     
     @property
     def domain_name(self):
