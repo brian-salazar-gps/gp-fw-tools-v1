@@ -127,16 +127,13 @@ def _process_standalone(text: str, output_stub: str, excluded: list):
             "blank here, not a report-generation gap."
         ),
         'mgmt_address': fil_audit.management_address or '',
-        'device_group': '',
+        # Standalone (non-Panorama) Palo configs have no device-group
+        # concept either - 'N/A' here for the same reason as Fortinet's/
+        # ASA's inventory units (see their endpoints' comments): a blank
+        # cell next to a real Panorama device-group value elsewhere in a
+        # mixed batch reads as a data-generation gap, not "doesn't apply".
+        'device_group': 'N/A',
         'template': '',
-        'gp_agent': 'N/A',
-        'config_date': '',
-        'ha': 'Yes' if fil_audit.ha_enabled else ('No' if fil_audit.ha_enabled is False else 'Unknown'),
-    }
-    total_rules_text = f"{len(fil_audit.security_rules):,} security + {len(dec_audit.decryption_rules):,} decryption"
-    wb.create_in_scope_inventory_ws([inventory_unit], total_rules=total_rules_text)
-
-    cfg_units = [(hostname, [hostname], cfg_audit.cfg_findings)]
     cfg_aggregated = wb.build_aggregated_cfg_findings(cfg_units)
     name_agg_filtering = wb.build_aggregated_rule_findings_by_name(fil_audit.security_rules)
     name_agg_decryption = wb.build_aggregated_rule_findings_by_name(dec_audit.decryption_rules)
@@ -521,7 +518,9 @@ async def palo_generate(file: UploadFile = File(...), untrusted_criteria=Form(..
                 "blank here, not a report-generation gap."
             ),
             'mgmt_address': fil_audit.management_address or '',
-            'device_group': '',
+            # Same as _process_standalone's inventory_unit above - a
+            # standalone Palo config has no device-group concept.
+            'device_group': 'N/A',
             'template': '',
             'gp_agent': 'N/A',
             'config_date': '',

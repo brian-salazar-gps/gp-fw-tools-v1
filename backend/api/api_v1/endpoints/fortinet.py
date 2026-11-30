@@ -71,7 +71,13 @@ def _build_inventory_unit(config: FortinetConfig, hostname: str, total_rules: in
             "device manages via a different interface, or this config backup "
             "doesn't carry one. Not a report-generation gap."
         ),
-        'device_group': '',
+        # Fortinet has no device-group/Panorama-equivalent concept at all
+        # (see AGENTS.md) - 'N/A' here, not blank, since the shared
+        # In-Scope Inventory tab now also carries Palo/ASA rows that DO
+        # have a real Device Group value; a blank Fortinet row next to
+        # populated Palo rows reads as a data-generation gap rather than
+        # "this vendor has no such concept".
+        'device_group': 'N/A',
         'template': '',
         'gp_agent': 'N/A',
         'config_date': '',

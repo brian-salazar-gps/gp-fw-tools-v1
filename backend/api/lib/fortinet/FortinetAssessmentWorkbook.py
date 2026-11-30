@@ -287,15 +287,19 @@ class FortinetAssessmentWorkbook(AssessmentWorkbook):
     # old tab layout (same policy Palo's old methods follow).
 
     # Column headers/widths for the "Filtering Policy" ruleset-as-reviewed
-    # sheet. Fortinet has no device-group/Panorama concept, but every rule IS
-    # patched with device_group/applicable_firewalls (both just this
-    # firewall's own hostname - see fortinet.py's _patch_standalone_rule_attribution)
-    # so the two trailing columns stay in lockstep with Palo's/ASA's layout.
+    # sheet. Fortinet has no device-group/Panorama concept at all (every
+    # rule gets patched with device_group = this firewall's own hostname -
+    # see fortinet.py's _patch_standalone_rule_attribution - purely so the
+    # shared Configuration/Filtering/Top-Findings tabs have a label to
+    # show), so a "Device Group" column on Fortinet's OWN ruleset tab is
+    # meaningless/redundant with "Applicable Firewalls" and has been
+    # removed (2026-11-30, boss request). Kept for Palo/ASA, which have a
+    # real device-group concept.
     FILTERING_RULE_COLUMNS = [
         ("Sev", 5), ("ID", 8), ("Name", 35), ("Status", 10), ("Action", 10),
         ("Users", 25), ("Source Int", 20), ("Source Addr", 30), ("Destination Int", 20),
         ("Destination Addr", 30), ("Services", 25), ("Logging", 12), ("UTM", 10),
-        ("UTM Profiles", 40), ("Description", 50), ("Device Group", 25),
+        ("UTM Profiles", 40), ("Description", 50),
         ("Applicable Firewalls", 45),
     ]
 
@@ -320,8 +324,7 @@ class FortinetAssessmentWorkbook(AssessmentWorkbook):
         ws.write(current_row, 12, rule.get("utm-status", "disable"), self.standard_rule_format)
         ws.write(current_row, 13, rule.get("utm-profiles", "None"), self.standard_rule_format)
         ws.write(current_row, 14, rule.get("comments", ""), self.standard_rule_format)
-        ws.write(current_row, 15, str(rule.get('device_group') or ''), self.standard_rule_format)
-        ws.write(current_row, 16, ',\n'.join(rule.get('applicable_firewalls') or []), self.standard_rule_format)
+        ws.write(current_row, 15, ',\n'.join(rule.get('applicable_firewalls') or []), self.standard_rule_format)
 
     def add_filtering_complete_ruleset_as_reviewed(self, firewall_rules):
         '''
@@ -333,12 +336,14 @@ class FortinetAssessmentWorkbook(AssessmentWorkbook):
 
         firewall_rules: FortinetFilteringAssessment.firewall_rules dict
         ({rule_id: rule_dict}), each rule_dict already patched with
-        device_group/applicable_firewalls (see fortinet.py).
+        device_group/applicable_firewalls (see fortinet.py) - device_group
+        is only used by the shared cross-vendor tabs now, not rendered on
+        this sheet (see FILTERING_RULE_COLUMNS comment above).
         '''
         ws = self.initialize_worksheet("Filtering Policy")
         ws.set_tab_color('#92CDDC')
         ws.freeze_panes(2, 0)
-        ws.merge_range(0, 0, 0, 16, "Filtering Ruleset As Reviewed", self.title_format)
+        ws.merge_range(0, 0, 0, 15, "Filtering Ruleset As Reviewed", self.title_format)
         ws.set_row(0, 80)
         self._write_filtering_columns(ws)
 
