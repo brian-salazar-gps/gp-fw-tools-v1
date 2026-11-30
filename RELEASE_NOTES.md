@@ -1,3 +1,46 @@
+# Release Notes
+
+## Unreleased — 2026-11-30
+
+### Bug fixes
+
+- **Fortinet — false "Disabled Rule Present" on every enabled policy.**
+  FortiOS omits `set status enable` from policy exports entirely (enabled
+  is the implicit default; only an explicit `set status disable` is
+  written for a rule an admin turned off). The parser was defaulting a
+  missing status to "disable", so every enabled rule with no status line
+  falsely tripped `FIL_V01_028`. Confirmed against a real customer config
+  (23 policies, 0 explicit status lines, all actually enabled). Fixed in
+  `parse_firewall_rules()`; added a regression test against a synthetic
+  fixture.
+- **`assessment.html` — "Auto-select untrusted zones" toggle was dead UI.**
+  The checkbox called a function that was never defined, and the review
+  screen never read the backend's WAN-zone suggestion. Now wired up: the
+  suggested zones are pre-selected when the toggle is checked, and the
+  user can still override by clicking any zone.
+
+### New
+
+- **Palo Alto — `/generate-workbook` now accepts Panorama configs.**
+  Previously only `/generate-workbook-batch` handled Panorama input; the
+  single-file endpoint rejected or mishandled it. Both endpoints now share
+  one processing path and Panorama input returns a zip of one workbook
+  per device-group (consistent with the batch endpoint's existing
+  behavior, and matching how a real customer export's device-groups
+  should be attributed rather than flattened into one workbook).
+- **Fortinet / Cisco ASA — `/validate` now returns `suggested_untrusted`**
+  and the single-file UI pre-selects those zones (previously this
+  auto-detection only ran in batch mode). Also added `.model` parsing for
+  both vendors (Fortinet from the `#config-version=` header, ASA from the
+  `: Hardware:` header) for future use in workbook inventory sheets.
+- **Shared workbook base class** gained the Top N Findings / Data Caveats
+  / In-Scope Inventory / Duplicate Objects tab builders that Palo Alto's
+  workbook already used, so Fortinet/ASA can adopt the same rich tabs in
+  a future, separately-scoped change. Purely additive — no existing
+  behavior changed.
+
+---
+
 # Release Notes — v1.0
 
 **GuidePoint Security — Firewall Tools**
