@@ -65,6 +65,10 @@
     .zone-pill.selected { background: var(--red); color: white; }
     .zone-pill:hover { opacity: .8; }
 
+    .auto-toggle-row { display: flex; align-items: flex-start; gap: 8px; font-size: .83rem; color: #444; margin-bottom: 12px; cursor: pointer; user-select: none; }
+    .auto-toggle-row input[type="checkbox"] { display: inline; margin-top: 2px; width: auto; cursor: pointer; }
+    .auto-toggle-row .hint { color: #888; }
+
     .checks-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; margin-bottom: 12px; }
     @media (max-width:560px) { .checks-grid { grid-template-columns: 1fr; } }
     .check-item {
@@ -187,6 +191,10 @@
     <div class="card" id="asm-zones-card">
       <h2>WAN / Untrusted Zone Selection</h2>
       <p style="font-size:.83rem;color:#555;margin-bottom:10px;">Click to mark zones/interfaces as untrusted (turns red). Required for certain checks.</p>
+      <label class="auto-toggle-row">
+        <input type="checkbox" id="asm-auto-untrusted" checked onchange="asmToggleAutoUntrusted()"/>
+        <span>Auto-select untrusted zones <span class="hint">— pre-selects zones/interfaces whose name contains "untrust", "outside", "wan", "internet", "external", "extranet", or "public". Turn off to start unselected, or just click to adjust either way.</span></span>
+      </label>
       <div class="zone-grid" id="asm-zones-grid"></div>
     </div>
 
@@ -340,6 +348,9 @@ async function asmValidate(file, vendor) {
     asmState[vendor].filename      = file.name;
     asmState[vendor].untrusted     = [];
     asmState[vendor].excludedChecks = [];
+    // Kept so asmToggleAutoUntrusted() can re-derive the selection later
+    // without another round trip to /validate.
+    asmState[vendor].lastValidateData = data;
 
     const zones = data.zones || data.interfaces || [];
     asmState[vendor].zones = zones;
@@ -363,8 +374,18 @@ function buildReviewView(zones, findingData, validateData) {
   const prevInfo = grid.parentNode.querySelector('.asm-panorama-info');
   if (prevInfo) prevInfo.remove();
 
+  // Backend's best-effort WAN/untrusted guess (api.lib.wan_heuristics).
+  // Pre-applied below only when the "Auto-select untrusted zones" toggle
+  // is checked; the user can still click any pill to override.
+  const suggested = validateData.suggested_untrusted || [];
+  const autoToggle = document.getElementById('asm-auto-untrusted');
+  if (autoToggle && autoToggle.checked) {
+    asmState[vendor].untrusted = suggested.slice();
+  }
+
   (zones || []).forEach(z => {
     const pill = Object.assign(document.createElement('div'), { className: 'zone-pill', textContent: z });
+    if (asmState[vendor].untrusted.includes(z)) pill.classList.add('selected');
     pill.onclick = () => {
       const idx = asmState[vendor].untrusted.indexOf(z);
       if (idx === -1) { asmState[vendor].untrusted.push(z); pill.classList.add('selected'); }
@@ -410,6 +431,25 @@ function buildReviewView(zones, findingData, validateData) {
   });
 }
 
+// Checkbox onchange handler for "Auto-select untrusted zones". Re-derives
+// the current zone-pill selection from the last /validate response instead
+// of re-fetching — checking it restores the backend's suggestion
+// (preserving any zones the user added that aren't in the suggestion),
+// unchecking it clears back to nothing selected. Either way the user can
+// still click individual pills afterward.
+function asmToggleAutoUntrusted() {
+  const vendor = asmVendor;
+  const s = asmState[vendor];
+  const data = s.lastValidateData;
+  if (!data) return;
+  const suggested = data.suggested_untrusted || [];
+  const toggle = document.getElementById('asm-auto-untrusted');
+  s.untrusted = toggle.checked ? suggested.slice() : [];
+  document.querySelectorAll('#asm-zones-grid .zone-pill').forEach(pill => {
+    pill.classList.toggle('selected', s.untrusted.includes(pill.textContent));
+  });
+}
+
 async function asmGenerate() {
   const s = asmState[asmVendor];
   if (!s.file) return;
@@ -423,12 +463,24 @@ async function asmGenerate() {
     const res = await fetch(`/api/v1/${asmVendor}/generate-workbook`, { method: 'POST', body: form });
     if (!res.ok) { alert('Error generating workbook: ' + res.status); return; }
     const blob = await res.blob();
+    // A Panorama config dropped into single-file mode comes back as a
+    // .zip (one workbook per device-group) instead of a single .xlsx -
+    // see /generate-workbook's docstring. Name the download accordingly
+    // instead of always forcing a .xlsx extension on it.
+    const isZip = (blob.type || '').includes('zip');
     const a = Object.assign(document.createElement('a'), {
       href: URL.createObjectURL(blob),
-      download: s.filename.replace(/\.[^/.]+$/, '') + '.xlsx'
+      download: isZip
+        ? s.filename.replace(/\.[^/.]+$/, '') + '_device_groups.zip'
+        : s.filename.replace(/\.[^/.]+$/, '') + '.xlsx'
     });
     document.body.appendChild(a); a.click(); a.remove();
     URL.revokeObjectURL(a.href);
+    if (isZip) {
+      alert('This was a Panorama configuration - findings don\'t attribute meaningfully to a single ' +
+            '"Panorama" device, so the workbook was automatically split into one file per device-group ' +
+            '(zipped together). Unzip the download to see each device-group\'s workbook.');
+    }
   } catch(e) { alert('Error: ' + e.message); }
   finally {
     document.getElementById('asm-gen-loader').classList.remove('visible');

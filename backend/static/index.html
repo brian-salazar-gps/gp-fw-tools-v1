@@ -625,12 +625,24 @@ async function asmGenerate() {
     const res = await fetch(`/api/v1/${asmVendor}/generate-workbook`, { method: 'POST', body: form });
     if (!res.ok) { alert('Error generating workbook: ' + res.status); return; }
     const blob = await res.blob();
+    // A Panorama config dropped into single-file mode comes back as a
+    // .zip (one workbook per device-group) instead of a single .xlsx -
+    // see /generate-workbook's docstring. Name the download accordingly
+    // instead of always forcing a .xlsx extension on it.
+    const isZip = (blob.type || '').includes('zip');
     const a = Object.assign(document.createElement('a'), {
       href: URL.createObjectURL(blob),
-      download: s.filename.replace(/\.[^/.]+$/, '') + '.xlsx'
+      download: isZip
+        ? s.filename.replace(/\.[^/.]+$/, '') + '_device_groups.zip'
+        : s.filename.replace(/\.[^/.]+$/, '') + '.xlsx'
     });
     document.body.appendChild(a); a.click(); a.remove();
     URL.revokeObjectURL(a.href);
+    if (isZip) {
+      alert('This was a Panorama configuration - findings don\'t attribute meaningfully to a single ' +
+            '"Panorama" device, so the workbook was automatically split into one file per device-group ' +
+            '(zipped together). Unzip the download to see each device-group\'s workbook.');
+    }
   } catch(e) { alert('Error: ' + e.message); }
   finally {
     document.getElementById('asm-gen-loader').classList.remove('visible');
