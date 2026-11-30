@@ -1,12 +1,13 @@
 from fastapi import APIRouter, File, UploadFile, Form
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.concurrency import run_in_threadpool
-from starlette.background import BackgroundTask, BackgroundTasks
+from starlette.background import BackgroundTask
 from typing import List
 from api.lib.asa.AsaConfig import AsaConfig
 from api.lib.asa.AsaFilteringAssessment import FilteringAssessment
 from api.lib.asa.AsaGlobalAsessment import GlobalAssessment
 from api.lib.asa.AsaAssessmentWorkbook import AsaAssessmentWorkbook
+from api.lib.workbook.AssessmentWorkbook import CFG_OVERVIEW_TEXT, FILTERING_OVERVIEW_TEXT
 from api.lib.wan_heuristics import guess_wan_zones
 import os, json, uuid, zipfile, tempfile
 
@@ -20,6 +21,167 @@ def remove_dir(path: str) -> None:
     import shutil
     if os.path.isdir(path):
         shutil.rmtree(path, ignore_errors=True)
+
+def _patch_standalone_rule_attribution(rules: list, hostname: str):
+    """
+    ASA has no device-group/Panorama concept - every assessment is
+    inherently single-firewall. Rule dicts (parsed_acls entries) have no
+    'device_group'/'applicable_firewalls'/'name' fields at all (ACL
+    entries use 'acl_name', not 'name' - see build_aggregated_rule_findings_by_name's
+    expected shape). Patches all three onto every rule in place, so the
+    combined-style Filtering/Top-Findings tabs (which read those fields)
+    show a real label instead of "(none)" - same fix as Palo's/Fortinet's
+    standalone path.
+    """
+    for rule in rules:
+        rule['device_group'] = hostname
+        rule['applicable_firewalls'] = [hostname]
+        rule['name'] = rule.get('acl_name', '')
+
+def _build_inventory_unit(hostname: str, model, version, serial, mgmt_ip, ha):
+    """
+    Shared by /generate-workbook and /generate-workbook-batch's
+    _process_one. An ASA config export never carries a clean, parseable
+    export-date field (only the ': Saved'/': Serial Number:'/': Hardware:'
+    header comments - confirmed against a real customer config), so
+    config_date is always left blank with a cell-comment caveat.
+    """
+    return {
+        'device_name': hostname,
+        'model': model or '',
+        'model_note': None if model else (
+            "Model could not be determined from this config's \": Hardware:\" "
+            "header comment - either the header is missing or didn't match "
+            "the expected format. Not a report-generation gap."
+        ),
+        'pan_os': version or '',
+        'pan_os_note': None if version else (
+            "ASA version could not be determined from this config's "
+            "\"ASA Version\" header line - either the header is missing or "
+            "didn't match the expected format. Not a report-generation gap."
+        ),
+        'serial': serial or '',
+        'serial_note': None if serial else (
+            "Serial Number could not be determined from this config's "
+            "\": Serial Number:\" header comment - either the header is "
+            "missing or didn't match the expected format. Not a "
+            "report-generation gap."
+        ),
+        'mgmt_address': mgmt_ip or '',
+        'mgmt_address_note': None if mgmt_ip else (
+            "No management-only interface with a configured IP address was "
+            "found in this config - either the device manages via a "
+            "different interface/out-of-band network, or this config export "
+            "doesn't carry one. Not a report-generation gap."
+        ),
+        'device_group': '',
+        'template': '',
+        'gp_agent': 'N/A',
+        'config_date': '',
+        'config_date_note': (
+            "ASA configuration exports don't carry a clean, parseable "
+            "export-date field (only header comments like \": Saved\"/"
+            "\": Serial Number:\"/\": Hardware:\", none of which are export "
+            "timestamps). Left blank here, not a report-generation gap."
+        ),
+        'ha': 'Yes' if ha else ('No' if ha is False else 'Unknown'),
+        'ha_note': None if ha is not None else (
+            "This config had no `failover`/`no failover` directive at all, "
+            "so HA status couldn't be determined."
+        ),
+    }
+
+def _build_asa_workbook(text, output_stub: str, excluded: list, wan_interfaces=None):
+    """
+    Shared by /generate-workbook and /generate-workbook-batch - ASA has no
+    Panorama-equivalent multi-device concept, so there's only ever one
+    processing path (unlike palo.py's standalone/Panorama split).
+
+    wan_interfaces: explicit WAN/untrusted interface list from the user's
+    /validate -> manual-review step (as /generate-workbook passes). Pass
+    None to auto-detect instead (guess_wan_zones) - used by the batch
+    endpoint, which has no per-file manual review step.
+
+    NOTE: the ASA untrusted-interface heuristic is currently inert - no
+    existing FIL_V01_* check in AsaFilteringAssessment reads
+    self.untrusted_interfaces (same gap noted in the old batch endpoint's
+    docstring, preserved here).
+
+    Returns (ok, message, wb-or-None). The caller owns deleting the probe
+    AsaConfig's/GlobalAssessment's/FilteringAssessment's temp config files
+    (AsaConfig.delete_temporary_config_file) - this function doesn't delete
+    its own.
+    """
+    probe = AsaConfig(text, filename=output_stub)
+    try:
+        if not probe.hostname and not probe.interfaces:
+            return False, "Invalid configuration, interfaces not found.", None
+        if not probe.acls:
+            return False, "Invalid configuration, firewall rules not found.", None
+        interface_names = [i.text[10:] for i in probe.interfaces]
+        hostname = probe.hostname or output_stub
+        model = probe.model
+        version = probe.version
+        serial = probe.serial_number
+        mgmt_ip = probe.management_ip
+        ha = probe.ha_enabled
+    finally:
+        probe.delete_temporary_config_file()
+
+    auto_detected = wan_interfaces is None
+    if auto_detected:
+        wan_interfaces = guess_wan_zones(interface_names)
+
+    cfg = GlobalAssessment(text, excluded_checks=excluded)
+    fil = FilteringAssessment(text, untrusted_interfaces=wan_interfaces, excluded_checks=excluded)
+
+    try:
+        _patch_standalone_rule_attribution(fil.parsed_acls, hostname)
+
+        wb = AsaAssessmentWorkbook(output_stub)
+        wb.create_vulnerability_ws()
+
+        inventory_unit = _build_inventory_unit(hostname, model, version, serial, mgmt_ip, ha)
+        wb.create_in_scope_inventory_ws([inventory_unit], total_rules=f"{len(fil.parsed_acls):,}")
+
+        cfg_units = [(hostname, [hostname], cfg.findings)]
+        cfg_aggregated = wb.build_aggregated_cfg_findings(cfg_units)
+        name_agg_filtering = wb.build_aggregated_rule_findings_by_name(fil.parsed_acls)
+
+        top_findings = wb.build_top_findings([
+            ('Configuration', cfg.finding_data, cfg_aggregated),
+            ('Filtering', fil.finding_data, name_agg_filtering),
+        ], top_n=10)
+        wb.create_top_findings_ws(top_findings, ws_name='Top 10 Findings',
+                                   title=f"{hostname} - Top 10 Findings")
+
+        wb.create_combined_configuration_findings_ws(cfg.finding_data, cfg_units, CFG_OVERVIEW_TEXT)
+        wb.create_combined_rule_findings_ws('Filtering', '#92CDDC', 'Filtering Findings', FILTERING_OVERVIEW_TEXT,
+                                             fil.finding_data, name_agg_filtering)
+
+        wb.add_filtering_complete_ruleset_as_reviewed(fil.parsed_acls)
+
+        # ASA's own duplicate-object checks (CFG_V01_031/032) key their
+        # results by type ('network'/'service') rather than one flat
+        # {duplicated_value: [names]} dict - unlike Palo's
+        # get_address_objects()/find_duplicate_object_values() path. Merge
+        # both types into one combined tab, same approach as Fortinet's.
+        combined_dups = {}
+        for per_type_dups in cfg.duplicate_objects.values():
+            combined_dups.update(per_type_dups)
+        dup_units = [(hostname, combined_dups)]
+        wb.create_combined_duplicate_objects_ws('Duplicate Objects', '#92CDDC',
+                                                 'Duplicate Objects', dup_units)
+
+        wb.create_data_caveats_ws()
+        wb.save()
+
+        wan_label = "auto-detected WAN interfaces" if auto_detected else "WAN interfaces"
+        wan_note = f" ({wan_label}: {', '.join(wan_interfaces) if wan_interfaces else 'none found'})"
+        return True, "OK" + wan_note, wb
+    finally:
+        cfg.delete_temporary_config_file()
+        fil.delete_temporary_config_file()
 
 @router.get("/finding-data")
 async def asa_finding_data():
@@ -60,7 +222,7 @@ async def asa_validate(file: UploadFile = File(...)):
     )
 
 @router.post("/generate-workbook")
-async def asa_generate(background_tasks: BackgroundTasks, file: UploadFile = File(...),
+async def asa_generate(file: UploadFile = File(...),
                        untrusted_criteria=Form(...), excluded_checks=Form(...)):
     print(f'started assessment of {file.filename}')
 
@@ -69,48 +231,28 @@ async def asa_generate(background_tasks: BackgroundTasks, file: UploadFile = Fil
 
     filename = ''.join(file.filename.split(".")[:-1])
     data = await file.read()
-    text = data.decode()
+    text = data.decode(encoding='latin-1')
     excluded = json.loads(excluded_checks)
     wan      = json.loads(untrusted_criteria)
 
-    def _run_assessment():
-        cfg = GlobalAssessment(text, excluded_checks=excluded)
-        fil = FilteringAssessment(text, untrusted_interfaces=wan, excluded_checks=excluded)
-
-        wb = AsaAssessmentWorkbook(filename)
-        wb.create_vulnerability_ws()
-        wb.create_summary_worksheet("Configuration Findings Summary", "Configuration", cfg)
-        wb.create_summary_worksheet("Filtering Findings Summary", "Filtering", fil)
-        wb.create_filtering_ruleset_ws("Complete Firewall Ruleset As Reviewed", "Filtering Policy", fil)
-        wb.create_cfg_review_ws("Configuration Items For Review", "Configuration Review Items", cfg)
-        wb.create_fw_review_ws("Firewall Policy Items For Review", "Filtering Review Items", fil)
-        wb.create_duplicate_object_ws("Duplicated Object List Items", "Duplicate Objects", cfg.duplicate_objects)
-        wb.save()
-        return wb, cfg, fil
-
-    wb, cfg, fil = await run_in_threadpool(_run_assessment)
+    ok, msg, wb = await run_in_threadpool(_build_asa_workbook, text, filename, excluded, wan)
+    if not ok or wb is None:
+        return {"msg": msg}
 
     print(f'finished assessment of {file.filename}')
 
     headers = {'Content-Disposition': f'attachment; filename={filename}'}
-    background_tasks.add_task(wb.delete)
-    background_tasks.add_task(cfg.delete_temporary_config_file)
-    background_tasks.add_task(fil.delete_temporary_config_file)
-
-    return FileResponse(path=wb.filename, headers=headers, status_code=200, filename=filename)
+    return FileResponse(path=wb.filename, headers=headers, status_code=200, filename=filename,
+                        background=BackgroundTask(remove_file, wb.filename))
 
 @router.post("/generate-workbook-batch")
 async def asa_generate_batch(files: List[UploadFile] = File(...), excluded_checks=Form(...)):
     """
     Batch version of /generate-workbook. See palo.py's generate-workbook-batch
-    for full behavior notes (shared pattern across vendors).
-
-    Note: AsaConfig writes a temp .txt to lib/asa/output/<filename>.txt keyed
-    by filename, and FilteringAssessment/GlobalAssessment each re-parse their
-    own temp copy internally. Each file in the batch is given a unique stub
-    to avoid collisions when multiple input files share a base name, and all
-    three temp files (config, cfg-assessment, fil-assessment copies) are
-    cleaned up per-file as soon as that file's workbook is zipped.
+    for full behavior notes (shared pattern across vendors). No per-file
+    manual WAN-zone review step here, so each file's WAN interfaces are
+    auto-detected (guess_wan_zones), same as palo.py's/fortinet.py's batch
+    path.
 
     Note: the ASA untrusted-interface heuristic is currently inert — no
     existing FIL_V01_* check in AsaFilteringAssessment reads
@@ -126,35 +268,10 @@ async def asa_generate_batch(files: List[UploadFile] = File(...), excluded_check
     failed = 0
 
     def _process_one(text: str, output_stub: str):
-        probe = AsaConfig(text, filename=output_stub)
-        try:
-            if not probe.interfaces:
-                return False, "Invalid configuration, interfaces not found.", None
-            if not probe.acls:
-                return False, "Invalid configuration, firewall rules not found.", None
-
-            interface_names = [i.text[10:] for i in probe.interfaces]
-            untrusted = guess_wan_zones(interface_names)
-        finally:
-            probe.delete_temporary_config_file()
-
-        cfg = GlobalAssessment(text, excluded_checks=excluded)
-        fil = FilteringAssessment(text, untrusted_interfaces=untrusted, excluded_checks=excluded)
-
-        try:
-            wb = AsaAssessmentWorkbook(output_stub)
-            wb.create_vulnerability_ws()
-            wb.create_summary_worksheet("Configuration Findings Summary", "Configuration", cfg)
-            wb.create_summary_worksheet("Filtering Findings Summary", "Filtering", fil)
-            wb.create_filtering_ruleset_ws("Complete Firewall Ruleset As Reviewed", "Filtering Policy", fil)
-            wb.create_cfg_review_ws("Configuration Items For Review", "Configuration Review Items", cfg)
-            wb.create_fw_review_ws("Firewall Policy Items For Review", "Filtering Review Items", fil)
-            wb.create_duplicate_object_ws("Duplicated Object List Items", "Duplicate Objects", cfg.duplicate_objects)
-            wb.save()
-            return True, "OK", wb.filename
-        finally:
-            cfg.delete_temporary_config_file()
-            fil.delete_temporary_config_file()
+        ok, msg, wb = _build_asa_workbook(text, output_stub, excluded)
+        if not ok or wb is None:
+            return False, msg, None
+        return True, msg, wb.filename
 
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for file in files:

@@ -10,6 +10,10 @@ class AsaAssessmentWorkbook(AssessmentWorkbook):
         self.filename = os.path.abspath(os.path.join(os.path.dirname(__file__), 'output', filename)) + '.xlsx'
         self.wb = self.initialize_workbook()
         self.initialize_formatting()
+        # Reusable "Data Caveats" registry (see create_data_caveats_ws) -
+        # see PaloAssessmentWorkbookV2's identical field for the full
+        # rationale.
+        self._caveats = []
         
     def write_header(self, ws, header):
         ws.merge_range(0, 0, 0, 8, header, self.title_format)
@@ -17,6 +21,79 @@ class AsaAssessmentWorkbook(AssessmentWorkbook):
         
     def parse_findings(self, findings: list, finding_data: dict):
         return '\n'.join([finding_data[finding].get('title', '') for finding in findings])
+
+    # --- Full-redesign tabs (Top 10 Findings / In-Scope Inventory / combined
+    # Configuration+Filtering finding-block tabs / combined Duplicate Objects /
+    # Data Caveats), mirroring Palo Alto's PaloAssessmentWorkbookV2 (and
+    # Fortinet's identically-named methods). Everything below this point in
+    # the class (create_summary_worksheet, create_cfg_review_ws,
+    # create_fw_review_ws, create_filtering_ruleset_ws,
+    # create_duplicate_object_ws) is now dead code - kept, not deleted, in
+    # case a future caller still needs the old tab layout.
+
+    # Column headers/widths for the "Filtering Policy" ruleset-as-reviewed
+    # sheet. ASA has no device-group/Panorama concept, but every rule IS
+    # patched with device_group/applicable_firewalls/name (both the former
+    # just this firewall's own hostname - see asa.py's
+    # _patch_standalone_rule_attribution) so the layout stays in lockstep
+    # with Palo's/Fortinet's.
+    FILTERING_RULE_COLUMNS = [
+        ("Sev", 5), ("Rule ID", 10), ("Name", 35), ("Type", 12), ("Protocol", 12),
+        ("Action", 10), ("Source Int", 18), ("Source Addr", 30), ("Source Port", 15),
+        ("Destination Int", 18), ("Destination Addr", 30), ("Destination Port", 15),
+        ("Logging", 12), ("Active", 10), ("Remark", 40), ("Device Group", 25),
+        ("Applicable Firewalls", 45),
+    ]
+
+    def _write_filtering_columns(self, ws):
+        for i, (header, width) in enumerate(self.FILTERING_RULE_COLUMNS):
+            ws.write(1, i, header, self.header_format)
+            ws.set_column(i, i, width=width)
+
+    def _write_filtering_rule_row(self, ws, current_row, rule):
+        self.write_rule_criticality(ws, current_row, rule.get("acl_severity", "N/A")[0], 0)
+        ws.write(current_row, 1, rule.get("acl_rule_id", ""), self.standard_rule_format)
+        ws.write(current_row, 2, rule.get("acl_name", ""), self.standard_rule_format)
+        ws.write(current_row, 3, rule.get("acl_type", ""), self.standard_rule_format)
+        ws.write(current_row, 4, rule.get("acl_protocol", ""), self.standard_rule_format)
+        ws.write(current_row, 5, rule.get("acl_action", ""), self.standard_rule_format)
+        ws.write(current_row, 6, rule.get("acl_source_interface", "n/a"), self.standard_rule_format)
+        ws.write(current_row, 7, rule.get("acl_source_address", ""), self.standard_rule_format)
+        ws.write(current_row, 8, rule.get("acl_source_port", "any"), self.standard_rule_format)
+        ws.write(current_row, 9, rule.get("acl_destination_interface", "n/a"), self.standard_rule_format)
+        ws.write(current_row, 10, rule.get("acl_destination_address", ""), self.standard_rule_format)
+        ws.write(current_row, 11, rule.get("acl_destination_port", "any"), self.standard_rule_format)
+        ws.write(current_row, 12, 'Yes' if rule.get("acl_log") else 'No', self.standard_rule_format)
+        ws.write(current_row, 13, 'Yes' if rule.get("acl_active", True) else 'No', self.standard_rule_format)
+        ws.write(current_row, 14, rule.get("remark", ""), self.standard_rule_format)
+        ws.write(current_row, 15, str(rule.get('device_group') or ''), self.standard_rule_format)
+        ws.write(current_row, 16, ',\n'.join(rule.get('applicable_firewalls') or []), self.standard_rule_format)
+
+    def add_filtering_complete_ruleset_as_reviewed(self, parsed_acls):
+        '''
+        "Filtering Policy" ruleset-as-reviewed sheet: every parsed ACL
+        entry, in config order, with its Sev/Findings precomputed
+        elsewhere (see FilteringAssessment.set_max_severity). Mirrors
+        Palo's/Fortinet's add_filtering_complete_ruleset_as_reviewed -
+        single-firewall equivalent, no fleet-wide/device-group variant
+        needed.
+
+        parsed_acls: FilteringAssessment.parsed_acls list, each rule dict
+        already patched with device_group/applicable_firewalls/name (see
+        asa.py).
+        '''
+        ws = self.initialize_worksheet("Filtering Policy")
+        ws.set_tab_color('#92CDDC')
+        ws.freeze_panes(2, 0)
+        ws.merge_range(0, 0, 0, 16, "Filtering Ruleset As Reviewed", self.title_format)
+        ws.set_row(0, 80)
+        self._write_filtering_columns(ws)
+
+        current_row = 2
+        for rule in parsed_acls:
+            self._write_filtering_rule_row(ws, current_row, rule)
+            current_row += 1
+        self.apply_severity_conditional_format(ws, 'A3:A10000')
         
     def create_summary_worksheet(self, title, ws_name, assessment: GlobalAssessment):
         ws = self.initialize_worksheet(ws_name)

@@ -47,6 +47,41 @@ backend runs on **port 8001** (Assessment) and **9001** (Sanitizer), not 8000.
 - ASA `.model`/`.serial_number` properties expect the raw config **text**,
   not a file path, passed to `AsaConfig(text)`. Passing a path string
   silently parses nothing useful.
+- **Fortinet/ASA workbooks now use the same rich tab structure as Palo**
+  (Top 10 Findings / In-Scope Inventory / combined Configuration+Filtering
+  finding-block tabs / Filtering Policy ruleset-as-reviewed / combined
+  Duplicate Objects / Data Caveats), via `fortinet.py::_build_fortinet_workbook`
+  and `asa.py::_build_asa_workbook`. Old per-vendor tab methods
+  (`create_summary_worksheet`, `create_fw_review_ws`, `create_cfg_review_ws`,
+  `create_duplicate_object_ws`, `create_filtering_ruleset_worksheet`/
+  `create_filtering_ruleset_ws`) are left in `FortinetAssessmentWorkbook.py`/
+  `AsaAssessmentWorkbook.py` as dead code, not deleted.
+- **Neither vendor's config export carries a serial-independent date, and
+  Fortinet exports never carry a serial number at all** (only `get system
+  status` on a live FortiGate device does). Both are rendered blank in
+  In-Scope Inventory with an explanatory cell-comment caveat — this is
+  expected, not a bug, for both vendors.
+- `FortinetConfig.os_version`/`.ha_enabled` and `AsaConfig.ha_enabled`/
+  `.management_ip` are new properties added for the inventory tab:
+  - Fortinet `os_version`/`model` come from the `#config-version=` header
+    comment (regex on the first two dash-separated fields); `ha_enabled`
+    is based on whether `system ha`'s block has a `mode` key at all, NOT
+    `override enable/disable` (which only toggles config-sync priority
+    within an already-formed HA pair, not whether HA is configured).
+  - ASA `ha_enabled` is based on a bare `failover`/`no failover` directive
+    line. ASA `management_ip` reads the IP (if any) off the interface
+    flagged `management-only` — real customer configs have been seen with
+    that interface present but `no ip address` (managed out-of-band), so a
+    `None` result there is expected, not a parsing failure.
+- Fortinet has no device-group/Panorama-equivalent concept at all, so its
+  duplicate-object detection (`FortinetGlobalAssessment.duplicate_objects`,
+  keyed `ipmask`/`fqdn`) and ASA's (`GlobalAssessment.duplicate_objects`,
+  keyed `network`/`service`) are each merged into a single combined
+  "Duplicate Objects" tab — unlike Palo, which has separate Address/Service
+  tabs via `AssessmentWorkbook.find_duplicate_object_values()`. Don't try
+  to call `find_duplicate_object_values()` for Fortinet/ASA — their object
+  dicts don't have the `{'value': ...}` shape it expects; use each
+  vendor's own precomputed `duplicate_objects` dict instead.
 
 ## Git / commit discipline
 
@@ -64,8 +99,9 @@ backend runs on **port 8001** (Assessment) and **9001** (Sanitizer), not 8000.
   (Top 10 Findings / Data Caveats / In-Scope Inventory / Duplicate Objects)
   were wired in as an explicit 3-phase project (see commit messages
   `9b97c02`, `b19791a`): Phase 1 single-file, Phase 2 batch/Panorama split.
-  Fortinet/ASA equivalent wiring (if ever done) would be a separate,
-  explicitly-scoped phase — don't assume it's implied by the Palo work.
+  Fortinet and ASA got the same tab structure in a later, separately-scoped
+  full redesign (2026-11-30) — see the "Fortinet/ASA workbooks now use the
+  same rich tab structure" gotcha above for what changed and where.
 
 ## Don't touch without cause
 

@@ -38,6 +38,29 @@
   workbook already used, so Fortinet/ASA can adopt the same rich tabs in
   a future, separately-scoped change. Purely additive — no existing
   behavior changed.
+- **Fortinet / Cisco ASA — workbook redesign for parity with Palo Alto.**
+  `/generate-workbook` and `/generate-workbook-batch` for both vendors now
+  produce the same tab structure Palo Alto already had: Software,
+  In-Scope Inventory, Top 10 Findings, combined Configuration/Filtering
+  finding-block tabs, a "Filtering Policy" ruleset-as-reviewed tab, a
+  combined Duplicate Objects tab, and Data Caveats. This replaces the
+  previous per-vendor Summary/Review Items/Duplicate Object List tabs for
+  both vendors (old tab-building methods are left in the codebase as dead
+  code, not deleted, in case they're ever needed again).
+  - Fortinet has no Panorama-equivalent multi-device concept, so both
+    endpoints share one `_build_fortinet_workbook()` helper (no
+    standalone/batch split needed). Added `FortinetConfig.os_version` and
+    `FortinetConfig.ha_enabled` properties to support the new inventory
+    tab.
+  - ASA likewise shares one `_build_asa_workbook()` helper. Added
+    `AsaConfig.ha_enabled` (based on the `failover`/`no failover`
+    directive) and `AsaConfig.management_ip` (reads the management-only
+    interface's IP, if configured) properties.
+  - Both vendors' config exports never carry a serial-independent export
+    date or (for Fortinet) a serial number at all — those inventory fields
+    are always blank with an explanatory cell-comment caveat rather than
+    guessed. Verified end-to-end against real customer sample configs for
+    both vendors before this was committed.
 
 ---
 

@@ -31,6 +31,9 @@ class NestedDict(dict):
 
 _CONFIG_VERSION_RE = re.compile(r'^#config-version=([^-]+)-', re.IGNORECASE)
 _CONFIG_VERSION_FULL_RE = re.compile(r'^#config-version=([^:]+):', re.IGNORECASE)
+# e.g. "#config-version=FGT90G-7.4.11-FW-build2878-260126:..." -> model
+# token (group 1, reused by `model` above) + FortiOS version (group 2).
+_CONFIG_VERSION_MODEL_VERSION_RE = re.compile(r'^#config-version=([^-]+)-([^-]+)-', re.IGNORECASE)
 
 
 class FortinetConfig:
@@ -57,6 +60,45 @@ class FortinetConfig:
             match = _CONFIG_VERSION_RE.match(_clean_line(line))
             if match:
                 return match.group(1)
+        return None
+
+    @property
+    def os_version(self):
+        '''
+        Companion to `model` - the same `#config-version=` header comment
+        also encodes the running FortiOS version in its second dash-
+        separated field, e.g.:
+            #config-version=FGT90G-7.4.11-FW-build2878-260126:opmode=0...
+        Returns the version token (e.g. "7.4.11"), or None if the header
+        is missing or doesn't match the expected format.
+        '''
+        for line in self._raw_lines:
+            match = _CONFIG_VERSION_MODEL_VERSION_RE.match(_clean_line(line))
+            if match:
+                return match.group(2)
+        return None
+
+    @property
+    def ha_enabled(self):
+        '''
+        No single boolean field marks HA status in a FortiGate config
+        export - `config system ha` is always present (confirmed against
+        a real customer config), but a standalone unit's block has no
+        `set mode` key at all, while a unit that's part of an HA pair has
+        `set mode a-a`/`set mode a-p` (and `set override enable/disable`,
+        which only toggles config-sync priority within an already-formed
+        pair - NOT whether HA is configured at all). Returns True if
+        `set mode` is present, False if the `system ha` block exists
+        without one, or None if the block itself is entirely absent
+        (shouldn't normally happen, but guards against an unexpected
+        config shape rather than guessing).
+        '''
+        for path in [
+            self.configuration.get('system ha'),
+            self.configuration.get('global', {}).get('system ha'),
+        ]:
+            if path is not None:
+                return 'mode' in path
         return None
 
     @property

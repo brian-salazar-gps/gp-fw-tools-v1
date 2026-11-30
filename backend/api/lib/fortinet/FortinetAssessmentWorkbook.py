@@ -11,6 +11,10 @@ class FortinetAssessmentWorkbook(AssessmentWorkbook):
         self.get_finding_data()
         self.wb = self.initialize_workbook()
         self.initialize_formatting()
+        # Reusable "Data Caveats" registry (see create_data_caveats_ws) -
+        # see PaloAssessmentWorkbookV2's identical field for the full
+        # rationale.
+        self._caveats = []
 
     def get_finding_data(self):
         finding_data_dir = os.path.abspath(os.path.join(os.path.dirname( __file__ ), 'finding_data'))
@@ -273,3 +277,73 @@ class FortinetAssessmentWorkbook(AssessmentWorkbook):
             ws.merge_range(current_row, 4, current_row, 8, str(v), self.standard_format)
             ws.set_row(current_row, 40)
             current_row +=1
+
+    # --- Full-redesign tabs (Top 10 Findings / In-Scope Inventory / combined
+    # Configuration+Filtering finding-block tabs / combined Duplicate Objects /
+    # Data Caveats), mirroring Palo Alto's PaloAssessmentWorkbookV2. Everything
+    # above this point (create_summary_worksheet, create_filtering_ruleset_worksheet,
+    # create_fw_review_ws, create_cfg_review_ws, create_duplicate_object_ws) is
+    # now dead code - kept, not deleted, in case a future caller still needs the
+    # old tab layout (same policy Palo's old methods follow).
+
+    # Column headers/widths for the "Filtering Policy" ruleset-as-reviewed
+    # sheet. Fortinet has no device-group/Panorama concept, but every rule IS
+    # patched with device_group/applicable_firewalls (both just this
+    # firewall's own hostname - see fortinet.py's _patch_standalone_rule_attribution)
+    # so the two trailing columns stay in lockstep with Palo's/ASA's layout.
+    FILTERING_RULE_COLUMNS = [
+        ("Sev", 5), ("ID", 8), ("Name", 35), ("Status", 10), ("Action", 10),
+        ("Users", 25), ("Source Int", 20), ("Source Addr", 30), ("Destination Int", 20),
+        ("Destination Addr", 30), ("Services", 25), ("Logging", 12), ("UTM", 10),
+        ("UTM Profiles", 40), ("Description", 50), ("Device Group", 25),
+        ("Applicable Firewalls", 45),
+    ]
+
+    def _write_filtering_columns(self, ws):
+        for i, (header, width) in enumerate(self.FILTERING_RULE_COLUMNS):
+            ws.write(1, i, header, self.header_format)
+            ws.set_column(i, i, width=width)
+
+    def _write_filtering_rule_row(self, ws, current_row, rule_id, rule):
+        self.write_rule_criticality(ws, current_row, rule.get("severity", "N")[0], 0)
+        ws.write(current_row, 1, rule_id, self.standard_rule_format)
+        ws.write(current_row, 2, rule.get("name", ""), self.standard_rule_format)
+        ws.write(current_row, 3, rule.get("status", "disable"), self.standard_rule_format)
+        ws.write(current_row, 4, rule.get("action", ""), self.standard_rule_format)
+        ws.write(current_row, 5, str(rule.get("parsed_users", "any")), self.standard_rule_format)
+        ws.write(current_row, 6, str(rule.get("srcintf", "any")), self.standard_rule_format)
+        ws.write(current_row, 7, str(rule.get("srcaddr", "all")), self.standard_rule_format)
+        ws.write(current_row, 8, str(rule.get("dstintf", "any")), self.standard_rule_format)
+        ws.write(current_row, 9, str(rule.get("parsed_combined_dst", "all")), self.standard_rule_format)
+        ws.write(current_row, 10, str(rule.get("parsed_combined_services", "")), self.standard_rule_format)
+        ws.write(current_row, 11, rule.get("logtraffic", ""), self.standard_rule_format)
+        ws.write(current_row, 12, rule.get("utm-status", "disable"), self.standard_rule_format)
+        ws.write(current_row, 13, rule.get("utm-profiles", "None"), self.standard_rule_format)
+        ws.write(current_row, 14, rule.get("comments", ""), self.standard_rule_format)
+        ws.write(current_row, 15, str(rule.get('device_group') or ''), self.standard_rule_format)
+        ws.write(current_row, 16, ',\n'.join(rule.get('applicable_firewalls') or []), self.standard_rule_format)
+
+    def add_filtering_complete_ruleset_as_reviewed(self, firewall_rules):
+        '''
+        "Filtering Policy" ruleset-as-reviewed sheet: every rule, in
+        config order, with its Sev/Findings precomputed elsewhere (see
+        FortinetFilteringAssessment.set_max_severity). Mirrors Palo's
+        add_filtering_complete_ruleset_as_reviewed - single-firewall
+        equivalent, no fleet-wide/device-group variant needed.
+
+        firewall_rules: FortinetFilteringAssessment.firewall_rules dict
+        ({rule_id: rule_dict}), each rule_dict already patched with
+        device_group/applicable_firewalls (see fortinet.py).
+        '''
+        ws = self.initialize_worksheet("Filtering Policy")
+        ws.set_tab_color('#92CDDC')
+        ws.freeze_panes(2, 0)
+        ws.merge_range(0, 0, 0, 16, "Filtering Ruleset As Reviewed", self.title_format)
+        ws.set_row(0, 80)
+        self._write_filtering_columns(ws)
+
+        current_row = 2
+        for rule_id, rule in firewall_rules.items():
+            self._write_filtering_rule_row(ws, current_row, rule_id, rule)
+            current_row += 1
+        self.apply_severity_conditional_format(ws, 'A3:A10000')
