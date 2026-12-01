@@ -1334,7 +1334,7 @@ class PaloAssessmentWorkbookV2(AssessmentWorkbook):
             current_row += 1
         self.apply_severity_conditional_format(ws, 'A3:A10000')
 
-    def add_combined_filtering_ruleset(self, rules):
+    def add_combined_filtering_ruleset(self, rules, ws_name="Filtering Policy"):
         '''
         Fleet-wide equivalent of add_filtering_complete_ruleset_as_reviewed:
         ONE "Filtering Policy" sheet covering every rule from every
@@ -1342,8 +1342,13 @@ class PaloAssessmentWorkbookV2(AssessmentWorkbook):
         rule's 'device_group' field (bold divider row per group) instead of
         one sheet per firewall. Rules keep their original relative order
         within a group.
+
+        ws_name: defaults to 'Filtering Policy' (every existing caller's
+        behavior, unchanged) - the mixed-vendor combined batch workbook
+        passes 'Palo - Filtering Policy' instead, since this stays
+        per-vendor rather than shared there.
         '''
-        ws = self.initialize_worksheet("Filtering Policy")
+        ws = self.initialize_worksheet(ws_name)
         ws.set_tab_color('#92CDDC')
         ws.merge_range(
             0, 0, 0, 16, "Filtering Ruleset As Reviewed - All Device Groups", self.title_format)
@@ -1419,14 +1424,18 @@ class PaloAssessmentWorkbookV2(AssessmentWorkbook):
             current_row += 1
         self.apply_severity_conditional_format(ws, 'A3:A10000')
 
-    def add_combined_decryption_ruleset(self, rules):
+    def add_combined_decryption_ruleset(self, rules, ws_name="DEC Ruleset As Reviewed"):
         '''
         Fleet-wide equivalent of add_decryption_complete_ruleset_as_reviewed:
         ONE "DEC Ruleset As Reviewed" sheet covering every decryption rule
         from every firewall/device-group in the combined workbook, grouped
         by each rule's 'device_group' field (bold divider row per group).
+
+        ws_name: defaults to 'DEC Ruleset As Reviewed' (every existing
+        caller's behavior, unchanged) - the mixed-vendor combined batch
+        workbook passes 'Palo - DEC Ruleset As Reviewed' instead.
         '''
-        ws = self.initialize_worksheet("DEC Ruleset As Reviewed")
+        ws = self.initialize_worksheet(ws_name)
         ws.set_tab_color('#344DFB')
         ws.merge_range(
             0, 0, 0, 14, "Decryption Ruleset As Reviewed - All Device Groups", self.title_format)
