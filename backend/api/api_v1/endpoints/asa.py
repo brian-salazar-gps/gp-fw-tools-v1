@@ -96,26 +96,31 @@ def _build_inventory_unit(hostname: str, model, version, serial, mgmt_ip, ha):
         ),
     }
 
-def _build_asa_workbook(text, output_stub: str, excluded: list, wan_interfaces=None):
+def _run_asa_audit(text, output_stub: str, excluded: list, wan_interfaces=None):
     """
-    Shared by /generate-workbook and /generate-workbook-batch - ASA has no
-    Panorama-equivalent multi-device concept, so there's only ever one
-    processing path (unlike palo.py's standalone/Panorama split).
+    Runs every ASA parsing/audit step with NO workbook/xlsxwriter
+    involvement - shared by _build_asa_workbook (single-vendor endpoints,
+    unchanged behavior) and the mixed-vendor combined batch endpoint
+    (api_v1/endpoints/combined.py), which needs these results to feed into
+    vendor-prefixed tabs in ONE shared workbook instead of a standalone
+    ASA .xlsx.
 
     wan_interfaces: explicit WAN/untrusted interface list from the user's
     /validate -> manual-review step (as /generate-workbook passes). Pass
-    None to auto-detect instead (guess_wan_zones) - used by the batch
-    endpoint, which has no per-file manual review step.
+    None to auto-detect instead (guess_wan_zones) - used by both batch
+    endpoints, which have no per-file manual review step.
 
     NOTE: the ASA untrusted-interface heuristic is currently inert - no
     existing FIL_V01_* check in AsaFilteringAssessment reads
     self.untrusted_interfaces (same gap noted in the old batch endpoint's
     docstring, preserved here).
 
-    Returns (ok, message, wb-or-None). The caller owns deleting the probe
-    AsaConfig's/GlobalAssessment's/FilteringAssessment's temp config files
-    (AsaConfig.delete_temporary_config_file) - this function doesn't delete
-    its own.
+    Returns (ok, message, result-dict-or-None). On success, result's
+    'cfg'/'fil' GlobalAssessment/FilteringAssessment objects each own a
+    temp config file the CALLER must delete
+    (cfg.delete_temporary_config_file() / fil.delete_temporary_config_file())
+    once done reading them - this function doesn't delete its own, same
+    contract _build_asa_workbook already had.
     """
     probe = AsaConfig(text, filename=output_stub)
     try:
@@ -140,14 +145,55 @@ def _build_asa_workbook(text, output_stub: str, excluded: list, wan_interfaces=N
     cfg = GlobalAssessment(text, excluded_checks=excluded)
     fil = FilteringAssessment(text, untrusted_interfaces=wan_interfaces, excluded_checks=excluded)
 
-    try:
-        _patch_standalone_rule_attribution(fil.parsed_acls, hostname)
+    _patch_standalone_rule_attribution(fil.parsed_acls, hostname)
 
+    inventory_unit = _build_inventory_unit(hostname, model, version, serial, mgmt_ip, ha)
+
+    # ASA's own duplicate-object checks (CFG_V01_031/032) key their
+    # results by type ('network'/'service') rather than one flat
+    # {duplicated_value: [names]} dict - unlike Palo's
+    # get_address_objects()/find_duplicate_object_values() path. Merge
+    # both types into one combined tab, same approach as Fortinet's.
+    combined_dups = {}
+    for per_type_dups in cfg.duplicate_objects.values():
+        combined_dups.update(per_type_dups)
+
+    wan_label = "auto-detected WAN interfaces" if auto_detected else "WAN interfaces"
+    wan_note = f" ({wan_label}: {', '.join(wan_interfaces) if wan_interfaces else 'none found'})"
+
+    return True, "OK" + wan_note, {
+        'hostname': hostname,
+        'cfg': cfg,
+        'fil': fil,
+        'inventory_unit': inventory_unit,
+        'combined_dups': combined_dups,
+        'wan_note': wan_note,
+    }
+
+def _build_asa_workbook(text, output_stub: str, excluded: list, wan_interfaces=None):
+    """
+    Shared by /generate-workbook and /generate-workbook-batch - ASA has no
+    Panorama-equivalent multi-device concept, so there's only ever one
+    processing path (unlike palo.py's standalone/Panorama split).
+
+    Returns (ok, message, wb-or-None). The caller owns deleting the probe
+    AsaConfig's/GlobalAssessment's/FilteringAssessment's temp config files
+    (AsaConfig.delete_temporary_config_file) - this function doesn't delete
+    its own.
+    """
+    ok, msg, audit = _run_asa_audit(text, output_stub, excluded, wan_interfaces)
+    if not ok:
+        return False, msg, None
+
+    hostname = audit['hostname']
+    cfg = audit['cfg']
+    fil = audit['fil']
+
+    try:
         wb = AsaAssessmentWorkbook(output_stub)
         wb.create_vulnerability_ws()
 
-        inventory_unit = _build_inventory_unit(hostname, model, version, serial, mgmt_ip, ha)
-        wb.create_in_scope_inventory_ws([inventory_unit], total_rules=f"{len(fil.parsed_acls):,}")
+        wb.create_in_scope_inventory_ws([audit['inventory_unit']], total_rules=f"{len(fil.parsed_acls):,}")
 
         cfg_units = [(hostname, [hostname], cfg.findings)]
         cfg_aggregated = wb.build_aggregated_cfg_findings(cfg_units)
@@ -166,27 +212,18 @@ def _build_asa_workbook(text, output_stub: str, excluded: list, wan_interfaces=N
 
         wb.add_filtering_complete_ruleset_as_reviewed(fil.parsed_acls)
 
-        # ASA's own duplicate-object checks (CFG_V01_031/032) key their
-        # results by type ('network'/'service') rather than one flat
-        # {duplicated_value: [names]} dict - unlike Palo's
-        # get_address_objects()/find_duplicate_object_values() path. Merge
-        # both types into one combined tab, same approach as Fortinet's.
-        combined_dups = {}
-        for per_type_dups in cfg.duplicate_objects.values():
-            combined_dups.update(per_type_dups)
-        dup_units = [(hostname, combined_dups)]
+        dup_units = [(hostname, audit['combined_dups'])]
         wb.create_combined_duplicate_objects_ws('Duplicate Objects', '#92CDDC',
                                                  'Duplicate Objects', dup_units)
 
         wb.create_data_caveats_ws()
         wb.save()
 
-        wan_label = "auto-detected WAN interfaces" if auto_detected else "WAN interfaces"
-        wan_note = f" ({wan_label}: {', '.join(wan_interfaces) if wan_interfaces else 'none found'})"
-        return True, "OK" + wan_note, wb
+        return True, "OK" + audit['wan_note'], wb
     finally:
         cfg.delete_temporary_config_file()
         fil.delete_temporary_config_file()
+
 
 @router.get("/finding-data")
 async def asa_finding_data():

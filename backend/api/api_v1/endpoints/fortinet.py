@@ -94,18 +94,22 @@ def _build_inventory_unit(config: FortinetConfig, hostname: str, total_rules: in
         ),
     }
 
-def _build_fortinet_workbook(lines, output_stub: str, excluded: list, wan_interfaces=None):
+def _run_fortinet_audit(lines, output_stub: str, excluded: list, wan_interfaces=None):
     """
-    Shared by /generate-workbook and /generate-workbook-batch - Fortinet has
-    no Panorama-equivalent multi-device concept, so there's only ever one
-    processing path (unlike palo.py's standalone/Panorama split).
+    Runs every Fortinet parsing/audit step with NO workbook/xlsxwriter
+    involvement - shared by _build_fortinet_workbook (single-vendor
+    endpoints, unchanged behavior) and the mixed-vendor combined batch
+    endpoint (api_v1/endpoints/combined.py), which needs these results to
+    feed into vendor-prefixed tabs in ONE shared workbook instead of a
+    standalone Fortinet .xlsx.
 
     wan_interfaces: explicit WAN/untrusted interface list from the user's
     /validate -> manual-review step (as /generate-workbook passes). Pass
-    None to auto-detect instead (guess_wan_zones) - used by the batch
-    endpoint, which has no per-file manual review step.
+    None to auto-detect instead (guess_wan_zones) - used by both batch
+    endpoints, which have no per-file manual review step.
 
-    Returns (ok, message, wb-or-None).
+    Returns (ok, message, result-dict-or-None). result dict keys:
+        hostname, config, cfg, fil, inventory_unit, address_dups, wan_note
     """
     config = FortinetConfig(lines)
     if not config.hostname:
@@ -123,11 +127,52 @@ def _build_fortinet_workbook(lines, output_stub: str, excluded: list, wan_interf
     hostname = config.hostname or output_stub
     _patch_standalone_rule_attribution(fil.firewall_rules, hostname)
 
+    inventory_unit = _build_inventory_unit(config, hostname, len(fil.firewall_rules))
+
+    # FortinetGlobalAssessment already computes duplicate address-object
+    # values itself (keyed by object type: 'ipmask'/'fqdn' - see
+    # CFG_V01_036/CFG_V01_047), unlike Palo's get_address_objects()/
+    # find_duplicate_object_values() path. Merge both object types into one
+    # {duplicated_value: [object_name, ...]} dict for the combined tab; there's
+    # no separate "service object" duplicate check on the Fortinet side, so
+    # unlike Palo there's only one combined Duplicate Objects tab here.
+    address_dups = {}
+    for per_type_dups in cfg.duplicate_objects.values():
+        address_dups.update(per_type_dups)
+
+    wan_label = "auto-detected WAN interfaces" if auto_detected else "WAN interfaces"
+    wan_note = f" ({wan_label}: {', '.join(wan_interfaces) if wan_interfaces else 'none found'})"
+
+    return True, "OK" + wan_note, {
+        'hostname': hostname,
+        'config': config,
+        'cfg': cfg,
+        'fil': fil,
+        'inventory_unit': inventory_unit,
+        'address_dups': address_dups,
+        'wan_note': wan_note,
+    }
+
+def _build_fortinet_workbook(lines, output_stub: str, excluded: list, wan_interfaces=None):
+    """
+    Shared by /generate-workbook and /generate-workbook-batch - Fortinet has
+    no Panorama-equivalent multi-device concept, so there's only ever one
+    processing path (unlike palo.py's standalone/Panorama split).
+
+    Returns (ok, message, wb-or-None).
+    """
+    ok, msg, audit = _run_fortinet_audit(lines, output_stub, excluded, wan_interfaces)
+    if not ok:
+        return False, msg, None
+
+    hostname = audit['hostname']
+    cfg = audit['cfg']
+    fil = audit['fil']
+
     wb = FortinetAssessmentWorkbook(output_stub)
     wb.create_vulnerability_ws()
 
-    inventory_unit = _build_inventory_unit(config, hostname, len(fil.firewall_rules))
-    wb.create_in_scope_inventory_ws([inventory_unit], total_rules=f"{len(fil.firewall_rules):,}")
+    wb.create_in_scope_inventory_ws([audit['inventory_unit']], total_rules=f"{len(fil.firewall_rules):,}")
 
     cfg_units = [(hostname, [hostname], cfg.findings)]
     cfg_aggregated = wb.build_aggregated_cfg_findings(cfg_units)
@@ -146,26 +191,15 @@ def _build_fortinet_workbook(lines, output_stub: str, excluded: list, wan_interf
 
     wb.add_filtering_complete_ruleset_as_reviewed(fil.firewall_rules)
 
-    # FortinetGlobalAssessment already computes duplicate address-object
-    # values itself (keyed by object type: 'ipmask'/'fqdn' - see
-    # CFG_V01_036/CFG_V01_047), unlike Palo's get_address_objects()/
-    # find_duplicate_object_values() path. Merge both object types into one
-    # {duplicated_value: [object_name, ...]} dict for the combined tab; there's
-    # no separate "service object" duplicate check on the Fortinet side, so
-    # unlike Palo there's only one combined Duplicate Objects tab here.
-    address_dups = {}
-    for per_type_dups in cfg.duplicate_objects.values():
-        address_dups.update(per_type_dups)
-    address_dup_units = [(hostname, address_dups)]
+    address_dup_units = [(hostname, audit['address_dups'])]
     wb.create_combined_duplicate_objects_ws('Duplicate Objects', '#92CDDC',
                                              'Duplicate Objects', address_dup_units)
 
     wb.create_data_caveats_ws()
     wb.save()
 
-    wan_label = "auto-detected WAN interfaces" if auto_detected else "WAN interfaces"
-    wan_note = f" ({wan_label}: {', '.join(wan_interfaces) if wan_interfaces else 'none found'})"
-    return True, "OK" + wan_note, wb
+    return True, "OK" + audit['wan_note'], wb
+
 
 @router.get("/finding-data")
 async def fortinet_finding_data():
