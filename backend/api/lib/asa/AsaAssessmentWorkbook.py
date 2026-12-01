@@ -99,6 +99,48 @@ class AsaAssessmentWorkbook(AssessmentWorkbook):
             self._write_filtering_rule_row(ws, current_row, rule)
             current_row += 1
         self.apply_severity_conditional_format(ws, 'A3:A10000')
+
+    def add_combined_filtering_ruleset(self, rules, ws_name="ASA - Filtering Policy"):
+        '''
+        Fleet-wide equivalent of add_filtering_complete_ruleset_as_reviewed:
+        ONE "Filtering Policy"-style sheet covering every ACL rule from
+        every ASA firewall in a mixed-vendor combined batch, grouped by
+        each rule's 'device_group' field (bold divider row per group) -
+        mirrors PaloAssessmentWorkbookV2.add_combined_filtering_ruleset.
+        ASA has no real device-group concept, but every rule's
+        'device_group' is already patched to its own firewall's hostname
+        (see asa.py's _patch_standalone_rule_attribution), so grouping by
+        that field naturally groups by firewall here.
+
+        rules: flat list of parsed_acls entries from every ASA file in
+        the batch, each already patched with device_group/
+        applicable_firewalls/name.
+        '''
+        ws = self.initialize_worksheet(ws_name)
+        ws.set_tab_color('#92CDDC')
+        ws.merge_range(0, 0, 0, 16, "Filtering Ruleset As Reviewed - All ASA Firewalls", self.title_format)
+        ws.set_row(0, 80)
+        self._write_filtering_columns(ws)
+
+        groups = {}
+        order = []
+        for rule in rules:
+            dg = rule.get('device_group') or '(none)'
+            if dg not in groups:
+                groups[dg] = []
+                order.append(dg)
+            groups[dg].append(rule)
+
+        current_row = 2
+        for dg in order:
+            ws.merge_range(current_row, 0, current_row, 16,
+                            f"Firewall: {dg}  ({len(groups[dg])} rule(s))", self.secondary_header_format)
+            ws.set_row(current_row, 30)
+            current_row += 1
+            for rule in groups[dg]:
+                self._write_filtering_rule_row(ws, current_row, rule)
+                current_row += 1
+        self.apply_severity_conditional_format(ws, 'A3:A10000')
         
     def create_summary_worksheet(self, title, ws_name, assessment: GlobalAssessment):
         ws = self.initialize_worksheet(ws_name)

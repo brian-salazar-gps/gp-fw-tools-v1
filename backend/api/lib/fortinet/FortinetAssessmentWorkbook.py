@@ -357,3 +357,37 @@ class FortinetAssessmentWorkbook(AssessmentWorkbook):
             self._write_filtering_rule_row(ws, current_row, rule_id, rule)
             current_row += 1
         self.apply_severity_conditional_format(ws, 'A3:A10000')
+
+    def add_combined_filtering_ruleset(self, rules_by_hostname, ws_name="Fortinet - Filtering Policy"):
+        '''
+        Fleet-wide equivalent of add_filtering_complete_ruleset_as_reviewed:
+        ONE "Filtering Policy"-style sheet covering every rule from every
+        Fortinet firewall in a mixed-vendor combined batch, grouped by
+        hostname (bold divider row per firewall) instead of one sheet per
+        file. Mirrors PaloAssessmentWorkbookV2.add_combined_filtering_ruleset,
+        grouping by hostname instead of device-group since Fortinet has no
+        device-group concept (every rule's 'device_group' field is already
+        patched to its own firewall's hostname - see fortinet.py's
+        _patch_standalone_rule_attribution).
+
+        rules_by_hostname: list of (hostname, firewall_rules_dict) tuples,
+        one per Fortinet file in the batch - NOT a flat rule list, since
+        Fortinet rule dicts are keyed by rule_id within each file and
+        _write_filtering_rule_row needs that rule_id.
+        '''
+        ws = self.initialize_worksheet(ws_name)
+        ws.set_tab_color('#92CDDC')
+        ws.merge_range(0, 0, 0, 15, "Filtering Ruleset As Reviewed - All Fortinet Firewalls", self.title_format)
+        ws.set_row(0, 80)
+        self._write_filtering_columns(ws)
+
+        current_row = 2
+        for hostname, firewall_rules in rules_by_hostname:
+            ws.merge_range(current_row, 0, current_row, 15,
+                            f"Firewall: {hostname}  ({len(firewall_rules)} rule(s))", self.secondary_header_format)
+            ws.set_row(current_row, 30)
+            current_row += 1
+            for rule_id, rule in firewall_rules.items():
+                self._write_filtering_rule_row(ws, current_row, rule_id, rule)
+                current_row += 1
+        self.apply_severity_conditional_format(ws, 'A3:A10000')
