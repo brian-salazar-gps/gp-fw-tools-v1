@@ -392,14 +392,31 @@ def _run_panorama_device_group_audit(dg: str, root, root_cfg, dummy_cfg_for_pars
         'note': note,
     }
 
-def _process_panorama(text: str, base_stub: str, excluded: list, serial_to_hostname: dict):
+def _run_panorama_audit(text: str, excluded: list, serial_to_hostname: dict):
     """
-    Runs on the threadpool. Returns (ok, message, [(label, workbook_path), ...])
-    — one entry per device-group successfully processed.
+    Runs _run_panorama_device_group_audit for EVERY device-group in a
+    Panorama export, with no workbook/xlsxwriter involvement - shared by
+    _process_panorama (existing /generate-workbook and
+    /generate-workbook-batch endpoints, unchanged behavior) and the
+    mixed-vendor combined batch endpoint (api_v1/endpoints/combined.py),
+    which needs a full Panorama file split into per-device-group audit
+    results to fold into the shared/per-vendor tabs of ONE combined
+    workbook, grouped by device group - the same way Palo's own
+    add_combined_filtering_ruleset/add_combined_decryption_ruleset groups
+    fleet-wide rules by device_group today.
 
-    Shared by /generate-workbook (single Panorama file submitted directly —
-    see its docstring for why this path exists there too) and
-    /generate-workbook-batch.
+    Returns (ok, message, results). ok=False only when there are no
+    device-groups at all (malformed/empty Panorama export) - results is
+    [] in that case. Otherwise ok=True and results is a list of dicts,
+    one per device-group that had real data (organizational/folder
+    device-groups with no rules AND no members are silently omitted,
+    matching _run_panorama_device_group_audit's None-return contract).
+    Each dict is shaped exactly like _run_panorama_device_group_audit's
+    return value, PLUS a 'failed' key (the error message, as a string)
+    if that one device-group's audit raised - callers must check for
+    'failed' and treat it as a per-device-group skip, not propagate the
+    exception and fail the whole batch (matches _process_panorama's
+    existing per-device-group try/except behavior).
     """
     root = ET.fromstring(text)
     device_groups = pps.get_device_groups(root)
@@ -415,14 +432,40 @@ def _process_panorama(text: str, base_stub: str, excluded: list, serial_to_hostn
     root_cfg = PaloConfiguration(root)
 
     results = []
-    dg_messages = []
-
     for dg in device_groups:
         try:
             audit = _run_panorama_device_group_audit(dg, root, root_cfg, dummy_cfg_for_parser, stacks, excluded, serial_to_hostname)
             if audit is None:
                 continue
+            results.append(audit)
+        except Exception as e:
+            results.append({'dg': dg, 'failed': str(e)})
 
+    return True, "OK", results
+
+def _process_panorama(text: str, base_stub: str, excluded: list, serial_to_hostname: dict):
+    """
+    Runs on the threadpool. Returns (ok, message, [(label, workbook_path), ...])
+    — one entry per device-group successfully processed.
+
+    Shared by /generate-workbook (single Panorama file submitted directly —
+    see its docstring for why this path exists there too) and
+    /generate-workbook-batch.
+    """
+    ok, msg, audits = _run_panorama_audit(text, excluded, serial_to_hostname)
+    if not ok:
+        return False, msg, []
+
+    results = []
+    dg_messages = []
+
+    for audit in audits:
+        dg = audit['dg']
+        if audit.get('failed'):
+            dg_messages.append(f"    [{dg}] FAILED: {audit['failed']}")
+            continue
+
+        try:
             fil_audit = audit['fil_audit']
             dec_audit = audit['dec_audit']
             cfg_audit = audit['cfg_audit']
