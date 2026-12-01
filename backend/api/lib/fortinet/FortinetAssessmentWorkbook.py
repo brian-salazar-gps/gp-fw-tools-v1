@@ -326,7 +326,7 @@ class FortinetAssessmentWorkbook(AssessmentWorkbook):
         ws.write(current_row, 14, rule.get("comments", ""), self.standard_rule_format)
         ws.write(current_row, 15, ',\n'.join(rule.get('applicable_firewalls') or []), self.standard_rule_format)
 
-    def add_filtering_complete_ruleset_as_reviewed(self, firewall_rules):
+    def add_filtering_complete_ruleset_as_reviewed(self, firewall_rules, ws_name="Filtering Policy"):
         '''
         "Filtering Policy" ruleset-as-reviewed sheet: every rule, in
         config order, with its Sev/Findings precomputed elsewhere (see
@@ -339,8 +339,13 @@ class FortinetAssessmentWorkbook(AssessmentWorkbook):
         device_group/applicable_firewalls (see fortinet.py) - device_group
         is only used by the shared cross-vendor tabs now, not rendered on
         this sheet (see FILTERING_RULE_COLUMNS comment above).
+
+        ws_name: defaults to 'Filtering Policy' (every existing caller's
+        behavior, unchanged) - the mixed-vendor combined batch workbook
+        passes a vendor-prefixed name instead (e.g. 'Fortinet - Filtering
+        Policy'), since this stays per-vendor rather than shared there.
         '''
-        ws = self.initialize_worksheet("Filtering Policy")
+        ws = self.initialize_worksheet(ws_name)
         ws.set_tab_color('#92CDDC')
         ws.freeze_panes(2, 0)
         ws.merge_range(0, 0, 0, 15, "Filtering Ruleset As Reviewed", self.title_format)

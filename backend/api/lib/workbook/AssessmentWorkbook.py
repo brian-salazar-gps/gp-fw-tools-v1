@@ -1138,7 +1138,7 @@ class AssessmentWorkbook():
 
         self.apply_severity_conditional_format(ws, 'A4:A10000')
 
-    def create_combined_configuration_findings_ws(self, cfg_finding_data, cfg_units, overview_text):
+    def create_combined_configuration_findings_ws(self, cfg_finding_data, cfg_units, overview_text, ws_name='Configuration'):
         '''
         Sample-style "Configuration" worksheet: title/overview/severity-
         count block, then a "Jump To Finding" index grouped by severity,
@@ -1153,8 +1153,13 @@ class AssessmentWorkbook():
 
         cfg_units: list of (unit_label, firewalls, findings_dict) tuples
         - see build_aggregated_cfg_findings, which this calls directly.
+
+        ws_name: defaults to 'Configuration' (every existing caller's
+        behavior, unchanged) - the mixed-vendor combined batch workbook
+        passes a vendor-prefixed name instead (e.g. 'Palo - Configuration'),
+        since Configuration stays per-vendor rather than shared there.
         '''
-        ws = self.initialize_worksheet('Configuration')
+        ws = self.initialize_worksheet(ws_name)
         ws.set_tab_color("#92CDDC")
         ws.outline_settings(symbols_below=True)
         last_col = 4  # A..E

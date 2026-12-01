@@ -69,7 +69,7 @@ class AsaAssessmentWorkbook(AssessmentWorkbook):
         ws.write(current_row, 15, str(rule.get('device_group') or ''), self.standard_rule_format)
         ws.write(current_row, 16, ',\n'.join(rule.get('applicable_firewalls') or []), self.standard_rule_format)
 
-    def add_filtering_complete_ruleset_as_reviewed(self, parsed_acls):
+    def add_filtering_complete_ruleset_as_reviewed(self, parsed_acls, ws_name="Filtering Policy"):
         '''
         "Filtering Policy" ruleset-as-reviewed sheet: every parsed ACL
         entry, in config order, with its Sev/Findings precomputed
@@ -81,8 +81,13 @@ class AsaAssessmentWorkbook(AssessmentWorkbook):
         parsed_acls: FilteringAssessment.parsed_acls list, each rule dict
         already patched with device_group/applicable_firewalls/name (see
         asa.py).
+
+        ws_name: defaults to 'Filtering Policy' (every existing caller's
+        behavior, unchanged) - the mixed-vendor combined batch workbook
+        passes a vendor-prefixed name instead (e.g. 'ASA - Filtering
+        Policy'), since this stays per-vendor rather than shared there.
         '''
-        ws = self.initialize_worksheet("Filtering Policy")
+        ws = self.initialize_worksheet(ws_name)
         ws.set_tab_color('#92CDDC')
         ws.freeze_panes(2, 0)
         ws.merge_range(0, 0, 0, 16, "Filtering Ruleset As Reviewed", self.title_format)

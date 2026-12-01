@@ -1320,8 +1320,8 @@ class PaloAssessmentWorkbookV2(AssessmentWorkbook):
         ws.write(current_row, 15, str(rule.get('device_group') or ''), self.standard_format)
         ws.write(current_row, 16, ',\n'.join(rule.get('applicable_firewalls') or []), self.standard_format)
 
-    def add_filtering_complete_ruleset_as_reviewed(self, rules):
-        ws = self.initialize_worksheet("Filtering Policy")
+    def add_filtering_complete_ruleset_as_reviewed(self, rules, ws_name="Filtering Policy"):
+        ws = self.initialize_worksheet(ws_name)
         ws.set_tab_color('#92CDDC')
         ws.merge_range(
             0, 0, 0, 16, "Filtering Ruleset As Reviewed", self.title_format)  # Title
@@ -1405,8 +1405,8 @@ class PaloAssessmentWorkbookV2(AssessmentWorkbook):
         ws.write(current_row, 13, str(rule.get('device_group') or ''), self.standard_format)
         ws.write(current_row, 14, ',\n'.join(rule.get('applicable_firewalls') or []), self.standard_format)
 
-    def add_decryption_complete_ruleset_as_reviewed(self, rules):
-        ws = self.initialize_worksheet("DEC Ruleset As Reviewed")
+    def add_decryption_complete_ruleset_as_reviewed(self, rules, ws_name="DEC Ruleset As Reviewed"):
+        ws = self.initialize_worksheet(ws_name)
         ws.set_tab_color('#344DFB')
         ws.merge_range(
             0, 0, 0, 14, "Decryption Ruleset As Reviewed", self.title_format)  # Title
