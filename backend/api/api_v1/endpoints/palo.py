@@ -73,20 +73,28 @@ def _is_panorama_text(text: str) -> bool:
         root.find('devices/entry/device-group/entry') is not None
     )
 
-def _process_standalone(text: str, output_stub: str, excluded: list):
+def _run_standalone_audit(text: str, output_stub: str, excluded: list):
     """
-    Runs on the threadpool. Returns (ok, message, [(label, workbook_path)]).
+    Runs every standalone (non-Panorama) Palo parsing/audit step with NO
+    workbook/xlsxwriter involvement - shared by _process_standalone
+    (existing /generate-workbook and /generate-workbook-batch endpoints,
+    unchanged behavior) and the mixed-vendor combined batch endpoint
+    (api_v1/endpoints/combined.py), which needs these results to feed into
+    vendor-prefixed tabs in ONE shared workbook instead of a standalone
+    Palo .xlsx.
 
-    Used by the batch endpoint for a standalone (non-Panorama) firewall
-    config. WAN/untrusted zones are auto-detected (guess_wan_zones) since
-    batch mode has no per-file manual zone-review step — see
-    /generate-workbook-batch's docstring.
+    WAN/untrusted zones are auto-detected (guess_wan_zones) since both
+    batch paths have no per-file manual zone-review step.
+
+    Returns (ok, message, result-dict-or-None). result dict keys:
+        hostname, fil_audit, cfg_audit, dec_audit, inventory_unit, profile,
+        software_candidates, address_dups, service_dups, wan_note
     """
     config = PaloConfiguration(text)
     if not config.hostname:
-        return False, "Invalid configuration, hostname not found.", []
+        return False, "Invalid configuration, hostname not found.", None
     if not config.security_rules:
-        return False, "Invalid configuration, firewall rules not found.", []
+        return False, "Invalid configuration, firewall rules not found.", None
 
     wan_zones = guess_wan_zones(config.zones)
 
@@ -98,18 +106,7 @@ def _process_standalone(text: str, output_stub: str, excluded: list):
     _patch_standalone_rule_attribution(fil_audit.security_rules, hostname)
     _patch_standalone_rule_attribution(dec_audit.decryption_rules, hostname)
 
-    wb = PaloAssessmentWorkbookV2(output_stub)
-
     profile = _software_profile_or_none(fil_audit.version)
-    if profile is not None:
-        wb.create_vulnerability_ws(
-            vulnerability_findings=profile['findings'],
-            installed_version=profile['installed'],
-            recommended_version=profile['recommended'],
-            eol_info=profile['eol'],
-        )
-    else:
-        wb.create_vulnerability_ws()
 
     inventory_unit = {
         'device_name': hostname,
@@ -138,23 +135,77 @@ def _process_standalone(text: str, output_stub: str, excluded: list):
         'config_date': '',
         'ha': 'Yes' if fil_audit.ha_enabled else ('No' if fil_audit.ha_enabled is False else 'Unknown'),
     }
+
+    software_candidates = []
+    if profile is not None and fil_audit.version:
+        software_candidates = pvl.build_software_top_finding_candidates({fil_audit.version: [hostname]})
+
+    address_dups = PaloAssessmentWorkbookV2.find_duplicate_object_values(fil_audit.get_address_objects())
+    service_dups = PaloAssessmentWorkbookV2.find_duplicate_object_values(fil_audit.get_service_objects())
+
+    check_errors = (fil_audit.check_errors or []) + (cfg_audit.check_errors or []) + (dec_audit.check_errors or [])
+    wan_note = f" (auto-detected WAN zones: {', '.join(wan_zones) if wan_zones else 'none found'})"
+    if check_errors:
+        wan_note += f" — {len(check_errors)} individual check(s) skipped due to unexpected config structure: " + \
+            "; ".join(check_errors[:5]) + (" ..." if len(check_errors) > 5 else "")
+
+    return True, "OK" + wan_note, {
+        'hostname': hostname,
+        'fil_audit': fil_audit,
+        'cfg_audit': cfg_audit,
+        'dec_audit': dec_audit,
+        'inventory_unit': inventory_unit,
+        'profile': profile,
+        'software_candidates': software_candidates,
+        'address_dups': address_dups,
+        'service_dups': service_dups,
+        'wan_note': wan_note,
+    }
+
+def _process_standalone(text: str, output_stub: str, excluded: list):
+    """
+    Runs on the threadpool. Returns (ok, message, [(label, workbook_path)]).
+
+    Used by the batch endpoint for a standalone (non-Panorama) firewall
+    config. WAN/untrusted zones are auto-detected (guess_wan_zones) since
+    batch mode has no per-file manual zone-review step — see
+    /generate-workbook-batch's docstring.
+    """
+    ok, msg, audit = _run_standalone_audit(text, output_stub, excluded)
+    if not ok:
+        return False, msg, []
+
+    hostname = audit['hostname']
+    fil_audit = audit['fil_audit']
+    cfg_audit = audit['cfg_audit']
+    dec_audit = audit['dec_audit']
+    profile = audit['profile']
+
+    wb = PaloAssessmentWorkbookV2(output_stub)
+
+    if profile is not None:
+        wb.create_vulnerability_ws(
+            vulnerability_findings=profile['findings'],
+            installed_version=profile['installed'],
+            recommended_version=profile['recommended'],
+            eol_info=profile['eol'],
+        )
+    else:
+        wb.create_vulnerability_ws()
+
     total_rules_text = f"{len(fil_audit.security_rules):,} security + {len(dec_audit.decryption_rules):,} decryption"
-    wb.create_in_scope_inventory_ws([inventory_unit], total_rules=total_rules_text)
+    wb.create_in_scope_inventory_ws([audit['inventory_unit']], total_rules=total_rules_text)
 
     cfg_units = [(hostname, [hostname], cfg_audit.cfg_findings)]
     cfg_aggregated = wb.build_aggregated_cfg_findings(cfg_units)
     name_agg_filtering = wb.build_aggregated_rule_findings_by_name(fil_audit.security_rules)
     name_agg_decryption = wb.build_aggregated_rule_findings_by_name(dec_audit.decryption_rules)
 
-    software_candidates = []
-    if profile is not None and fil_audit.version:
-        software_candidates = pvl.build_software_top_finding_candidates({fil_audit.version: [hostname]})
-
     top_findings = wb.build_top_findings([
         ('Configuration', wb.configuration_finding_data, cfg_aggregated),
         ('Filtering', wb.filtering_finding_data, name_agg_filtering),
         ('Decryption', wb.decryption_finding_data, name_agg_decryption),
-    ], top_n=10, extra_candidates=software_candidates)
+    ], top_n=10, extra_candidates=audit['software_candidates'])
     wb.create_top_findings_ws(top_findings, ws_name='Top 10 Findings',
                                title=f"{hostname} - Top 10 Findings")
 
@@ -167,8 +218,8 @@ def _process_standalone(text: str, output_stub: str, excluded: list):
     wb.add_filtering_complete_ruleset_as_reviewed(fil_audit.security_rules)
     wb.add_decryption_complete_ruleset_as_reviewed(dec_audit.decryption_rules)
 
-    address_dup_units = [(hostname, PaloAssessmentWorkbookV2.find_duplicate_object_values(fil_audit.get_address_objects()))]
-    service_dup_units = [(hostname, PaloAssessmentWorkbookV2.find_duplicate_object_values(fil_audit.get_service_objects()))]
+    address_dup_units = [(hostname, audit['address_dups'])]
+    service_dup_units = [(hostname, audit['service_dups'])]
     wb.create_combined_duplicate_objects_ws('Duplicate Address Objects', '#92CDDC',
                                              'Duplicate Address Objects', address_dup_units)
     wb.create_combined_duplicate_objects_ws('Duplicate Service Objects', '#92CDDC',
@@ -177,12 +228,7 @@ def _process_standalone(text: str, output_stub: str, excluded: list):
     wb.create_data_caveats_ws()
     wb.save()
 
-    check_errors = (fil_audit.check_errors or []) + (cfg_audit.check_errors or []) + (dec_audit.check_errors or [])
-    wan_note = f" (auto-detected WAN zones: {', '.join(wan_zones) if wan_zones else 'none found'})"
-    if check_errors:
-        wan_note += f" — {len(check_errors)} individual check(s) skipped due to unexpected config structure: " + \
-            "; ".join(check_errors[:5]) + (" ..." if len(check_errors) > 5 else "")
-    return True, "OK" + wan_note, [(output_stub, wb.filename)]
+    return True, "OK" + audit['wan_note'], [(output_stub, wb.filename)]
 
 def _process_panorama(text: str, base_stub: str, excluded: list, serial_to_hostname: dict):
     """
