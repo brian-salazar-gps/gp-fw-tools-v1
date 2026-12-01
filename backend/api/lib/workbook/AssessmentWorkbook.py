@@ -383,7 +383,7 @@ class AssessmentWorkbook():
             current_row += 1
         return current_row
             
-    def create_vulnerability_ws(self, vulnerability_findings=None, installed_version=None, recommended_version=None, eol_info=None):
+    def create_vulnerability_ws(self, vulnerability_findings=None, installed_version=None, recommended_version=None, eol_info=None, ws_name='Software'):
         '''
         Creates the Software Vulnerability Summary worksheet.
 
@@ -1312,6 +1312,14 @@ class AssessmentWorkbook():
         under a vendor-neutral "OS Version" column header, since this
         method is shared by every vendor's workbook.)
 
+        Optional per-unit key 'vendor': if ANY unit in the list carries
+        this key (e.g. 'Palo Alto' / 'Fortinet' / 'Cisco ASA'), a leading
+        "Vendor" column is rendered (units without it show blank) - used
+        by the mixed-vendor combined batch workbook, where this ONE tab
+        covers every vendor in the batch. Single-vendor callers that never
+        set this key get the exact same layout as before (no Vendor
+        column), so this is purely additive.
+
         Optional per-unit keys 'model_note' / 'pan_os_note' / 'serial_note'
         / 'mgmt_address_note' / 'config_date_note' / 'ha_note': if
         present, attached as an xlsxwriter cell comment on that row's
@@ -1327,66 +1335,88 @@ class AssessmentWorkbook():
         ws = self.initialize_worksheet('In-Scope Inventory')
         ws.set_tab_color("#002060")
 
-        ws.merge_range(0, 0, 0, 9, 'Inventory of Assessed Devices', self.title_format)
+        show_vendor = any(u.get('vendor') for u in units)
+        offset = 1 if show_vendor else 0
+        last_col = 9 + offset
+
+        ws.merge_range(0, 0, 0, last_col, 'Inventory of Assessed Devices', self.title_format)
         ws.set_row(0, 80)
 
         headers = ['Device Name', 'Model', 'OS Version', 'Serial Number', 'MGMT Address',
                    'Device Group', 'Template', 'GP Agent', 'Config', 'HA']
         widths = [35, 15, 15, 28, 32, 30, 35, 12, 20, 16]
+        if show_vendor:
+            headers = ['Vendor'] + headers
+            widths = [16] + widths
         for i, (h, w) in enumerate(zip(headers, widths)):
             ws.write(1, i, h, self.header_format)
             ws.set_column(i, i, width=w)
 
         current_row = 2
         for u in units:
-            ws.write(current_row, 0, u.get('device_name', ''), self.standard_format)
-            ws.write(current_row, 1, u.get('model', ''), self.standard_format)
+            col = 0
+            if show_vendor:
+                ws.write(current_row, col, u.get('vendor', ''), self.standard_format)
+                col += 1
+            ws.write(current_row, col, u.get('device_name', ''), self.standard_format)
+            ws.write(current_row, col + 1, u.get('model', ''), self.standard_format)
             model_note = u.get('model_note')
             if model_note:
-                self._write_comment_and_log(ws, 'In-Scope Inventory', current_row, 1, model_note,
-                                             row_label=u.get('device_name', ''), field_label='Model')
-            ws.write(current_row, 2, u.get('pan_os', ''), self.standard_format)
+                self._write_comment_and_log(ws, 'In-Scope Inventory', current_row, col + 1, model_note,
+                                             row_label=u.get('device_name', ''), field_label='Model',
+                                             vendor=u.get('vendor'))
+            ws.write(current_row, col + 2, u.get('pan_os', ''), self.standard_format)
             pan_os_note = u.get('pan_os_note')
             if pan_os_note:
-                self._write_comment_and_log(ws, 'In-Scope Inventory', current_row, 2, pan_os_note,
-                                             row_label=u.get('device_name', ''), field_label='OS Version')
-            ws.write(current_row, 3, u.get('serial', ''), self.standard_format)
+                self._write_comment_and_log(ws, 'In-Scope Inventory', current_row, col + 2, pan_os_note,
+                                             row_label=u.get('device_name', ''), field_label='OS Version',
+                                             vendor=u.get('vendor'))
+            ws.write(current_row, col + 3, u.get('serial', ''), self.standard_format)
             serial_note = u.get('serial_note')
             if serial_note:
-                self._write_comment_and_log(ws, 'In-Scope Inventory', current_row, 3, serial_note,
-                                             row_label=u.get('device_name', ''), field_label='Serial Number')
-            ws.write(current_row, 4, u.get('mgmt_address', ''), self.standard_format)
+                self._write_comment_and_log(ws, 'In-Scope Inventory', current_row, col + 3, serial_note,
+                                             row_label=u.get('device_name', ''), field_label='Serial Number',
+                                             vendor=u.get('vendor'))
+            ws.write(current_row, col + 4, u.get('mgmt_address', ''), self.standard_format)
             mgmt_note = u.get('mgmt_address_note')
             if mgmt_note:
-                self._write_comment_and_log(ws, 'In-Scope Inventory', current_row, 4, mgmt_note,
-                                             row_label=u.get('device_name', ''), field_label='MGMT Address')
-            ws.write(current_row, 5, u.get('device_group', ''), self.standard_format)
-            ws.write(current_row, 6, u.get('template', ''), self.standard_format)
-            ws.write(current_row, 7, u.get('gp_agent', ''), self.standard_format)
-            ws.write(current_row, 8, u.get('config_date', ''), self.standard_format)
+                self._write_comment_and_log(ws, 'In-Scope Inventory', current_row, col + 4, mgmt_note,
+                                             row_label=u.get('device_name', ''), field_label='MGMT Address',
+                                             vendor=u.get('vendor'))
+            ws.write(current_row, col + 5, u.get('device_group', ''), self.standard_format)
+            ws.write(current_row, col + 6, u.get('template', ''), self.standard_format)
+            ws.write(current_row, col + 7, u.get('gp_agent', ''), self.standard_format)
+            ws.write(current_row, col + 8, u.get('config_date', ''), self.standard_format)
             config_date_note = u.get('config_date_note')
             if config_date_note:
-                self._write_comment_and_log(ws, 'In-Scope Inventory', current_row, 8, config_date_note,
-                                             row_label=u.get('device_name', ''), field_label='Config')
-            ws.write(current_row, 9, u.get('ha', ''), self.standard_format)
+                self._write_comment_and_log(ws, 'In-Scope Inventory', current_row, col + 8, config_date_note,
+                                             row_label=u.get('device_name', ''), field_label='Config',
+                                             vendor=u.get('vendor'))
+            ws.write(current_row, col + 9, u.get('ha', ''), self.standard_format)
             ha_note = u.get('ha_note')
             if ha_note:
-                self._write_comment_and_log(ws, 'In-Scope Inventory', current_row, 9, ha_note,
-                                             row_label=u.get('device_name', ''), field_label='HA')
+                self._write_comment_and_log(ws, 'In-Scope Inventory', current_row, col + 9, ha_note,
+                                             row_label=u.get('device_name', ''), field_label='HA',
+                                             vendor=u.get('vendor'))
             current_row += 1
 
-        ws.write(current_row, 0, 'Total Rules:', self.standard_format)
-        ws.write(current_row, 1, total_rules or '', self.standard_format)
-        for col in range(2, 10):
+        ws.write(current_row, offset + 0, 'Total Rules:', self.standard_format)
+        ws.write(current_row, offset + 1, total_rules or '', self.standard_format)
+        for col in range(offset + 2, last_col + 1):
             ws.write(current_row, col, '', self.standard_format)
 
-    def _write_comment_and_log(self, ws, sheet_name, row, col, text, row_label=None, field_label=None):
+    def _write_comment_and_log(self, ws, sheet_name, row, col, text, row_label=None, field_label=None, vendor=None):
         '''
         Writes an xlsxwriter cell comment AND registers it in
         self._caveats (lazily initialized here if a subclass's __init__
         didn't already set it up), so it shows up both in-context
         (hovering the cell) and in the dedicated "Data Caveats" tab (see
         create_data_caveats_ws).
+
+        vendor: optional - tags this caveat with a vendor label (e.g.
+        'Palo Alto') so the combined batch workbook's one shared "Data
+        Caveats" tab can show which vendor each row came from (see that
+        method's VENDOR column).
         '''
         if not hasattr(self, '_caveats'):
             self._caveats = []
@@ -1397,6 +1427,7 @@ class AssessmentWorkbook():
             'field_label': field_label if field_label is not None else xlsxwriter.utility.xl_col_to_name(col),
             'cell': xlsxwriter.utility.xl_rowcol_to_cell(row, col),
             'text': text,
+            'vendor': vendor,
         })
 
     def create_data_caveats_ws(self, ws_name='Data Caveats'):
@@ -1411,12 +1442,20 @@ class AssessmentWorkbook():
         register a caveat, so self._caveats is complete. If no caveats
         were registered, still writes the sheet with just a "no data
         caveats were flagged" row rather than skipping it.
+
+        If any registered caveat carries a 'vendor' tag (see
+        _write_comment_and_log), a leading VENDOR column is rendered -
+        used by the combined batch workbook, where this ONE tab covers
+        every vendor's caveats (all sourced from the one shared In-Scope
+        Inventory tab). Single-vendor callers that never tag a vendor
+        get the exact same layout as before.
         '''
         if not hasattr(self, '_caveats'):
             self._caveats = []
         ws = self.initialize_worksheet(ws_name)
         ws.set_tab_color('#808080')
-        last_col = 3
+        show_vendor = any(c.get('vendor') for c in self._caveats)
+        last_col = 4 if show_vendor else 3
 
         ws.merge_range(0, 0, 0, last_col, 'Data Caveats', self.title_format)
         ws.set_row(0, 80)
@@ -1429,12 +1468,18 @@ class AssessmentWorkbook():
             self.standard_format)
         ws.set_row(1, 60)
 
-        ws.set_column('A:A', width=22)
-        ws.set_column('B:B', width=28)
-        ws.set_column('C:C', width=18)
-        ws.set_column('D:D', width=90)
+        col = 0
+        if show_vendor:
+            ws.set_column('A:A', width=16)
+            col = 1
+        ws.set_column(chr(ord('A') + col) + ':' + chr(ord('A') + col), width=22)
+        ws.set_column(chr(ord('A') + col + 1) + ':' + chr(ord('A') + col + 1), width=28)
+        ws.set_column(chr(ord('A') + col + 2) + ':' + chr(ord('A') + col + 2), width=18)
+        ws.set_column(chr(ord('A') + col + 3) + ':' + chr(ord('A') + col + 3), width=90)
 
         headers = ['SHEET', 'ROW / DEVICE', 'FIELD', 'CAVEAT']
+        if show_vendor:
+            headers = ['VENDOR'] + headers
         for i, h in enumerate(headers):
             ws.write(3, i, h, self.header_format)
 
@@ -1447,12 +1492,17 @@ class AssessmentWorkbook():
             return
 
         for caveat in self._caveats:
-            ws.write(current_row, 0, caveat['sheet'], self.standard_format)
-            ws.write(current_row, 1, caveat['row_label'], self.standard_format)
-            ws.write(current_row, 2, caveat['field_label'], self.standard_format)
-            ws.write(current_row, 3, caveat['text'], self.standard_format)
+            c = 0
+            if show_vendor:
+                ws.write(current_row, c, caveat.get('vendor') or '', self.standard_format)
+                c += 1
+            ws.write(current_row, c, caveat['sheet'], self.standard_format)
+            ws.write(current_row, c + 1, caveat['row_label'], self.standard_format)
+            ws.write(current_row, c + 2, caveat['field_label'], self.standard_format)
+            ws.write(current_row, c + 3, caveat['text'], self.standard_format)
             ws.set_row(current_row, self._wrapped_text_row_height(caveat['text'], width_chars=90, min_height=60))
             current_row += 1
+
 
     @staticmethod
     def _format_name_list(names, prefix_count=True):
