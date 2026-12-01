@@ -83,6 +83,72 @@ backend runs on **port 8001** (Assessment) and **9001** (Sanitizer), not 8000.
   dicts don't have the `{'value': ...}` shape it expects; use each
   vendor's own precomputed `duplicate_objects` dict instead.
 
+## Mixed-vendor combined batch workbook (2026-12-01)
+
+- New endpoint `POST /api/v1/batch/generate-combined-workbook`
+  (`api/api_v1/endpoints/combined.py`, registered under `/batch` in
+  `api_v1/api.py`) accepts any mix of Palo Alto/Panorama, Fortinet, and
+  Cisco ASA files in ONE upload and returns ONE combined `.xlsx` for the
+  whole batch. Vendor is auto-detected per file via
+  `api/lib/sanitizer.py::detect_vendor`. This is additive — the existing
+  per-vendor `/palo`, `/fortinet`, `/asa` `/generate-workbook-batch`
+  endpoints are completely untouched and still return a zip per vendor.
+- Tab architecture (confirmed design, don't re-derive): "Top 10 Findings",
+  "In-Scope Inventory", and "Data Caveats" are the ONLY tabs shared/
+  combined across every vendor in a batch. Everything else (Configuration/
+  Filtering/Decryption/Filtering Policy/Duplicate Objects) stays separate
+  per vendor with a vendor-prefixed sheet name (e.g. "Palo - Filtering",
+  "Fortinet - Filtering Policy", "ASA - Dup Address Objects" — note some
+  names had to be abbreviated to stay under Excel's 31-char sheet-name
+  limit once prefixed, e.g. "Palo - Dup Address Objects").
+- `CombinedAssessmentWorkbook` (`api/lib/workbook/CombinedAssessmentWorkbook.py`)
+  is the core of this: ONE shared `xlsxwriter.Workbook`, with a
+  `vendor_view(workbook_cls)` method that constructs a vendor's own
+  workbook class (`PaloAssessmentWorkbookV2`/`FortinetAssessmentWorkbook`/
+  `AsaAssessmentWorkbook`) via `__new__` (skipping `__init__`) and points
+  its `.wb` at the SAME shared workbook, so each vendor's own unmodified
+  tab-writing methods can be called directly against shared tabs with
+  vendor-prefixed names — no second parsing/rendering implementation.
+  **Never call `.save()` on a `vendor_view()` result** — only the outer
+  `CombinedAssessmentWorkbook` should close/save the shared workbook.
+- Each vendor's endpoint module (`palo.py`/`fortinet.py`/`asa.py`) exposes
+  an audit-only function with zero workbook/xlsxwriter involvement, reused
+  by `combined.py` so there's exactly one parsing implementation per
+  vendor: `_run_standalone_audit`/`_run_panorama_audit` (Palo — Panorama
+  auto-splits into one dict per device-group, reusing
+  `PaloPanoramaSplitter`), `_run_fortinet_audit`, `_run_asa_audit`. If you
+  add a NEW finding/field to any vendor's workbook, check whether it needs
+  to flow through that vendor's audit-only function too, not just its
+  `_build_*_workbook`/`_process_*` wrapper.
+- **Gotcha:** when the shared `AssessmentWorkbook` base class gets a method
+  updated (e.g. the `ws_name` param / optional `vendor` column added to
+  `create_in_scope_inventory_ws`, `_write_comment_and_log`,
+  `create_data_caveats_ws`, `create_combined_configuration_findings_ws` for
+  this feature), check whether `PaloAssessmentWorkbookV2` overrides that
+  same method name — it does for all four of those, with a different
+  column layout/header text than the base class, so the override does NOT
+  automatically inherit the base class change and must be manually brought
+  up to date. Fortinet/ASA's workbook classes don't override any of those
+  four, so they inherit cleanly. Always grep for `def <method_name>` across
+  all workbook classes before assuming a base-class change took effect
+  everywhere.
+- In-Scope Inventory's "Device Group" column renders "N/A" for any
+  vendor/config with no real device-group concept (Fortinet, ASA,
+  standalone Palo) rather than leaving it blank — this is intentional, not
+  a gap. Fortinet's OWN "Filtering Policy" tab (not the shared inventory
+  tab) had its "Device Group" column removed entirely, since Fortinet has
+  no such concept at all.
+- Software/CVE-EOL tab is intentionally skipped entirely in the combined
+  workbook for this first version. Real CVE/EOL lookups for Fortinet and
+  Cisco ASA (Palo Alto already has `PanOsVulnerabilityLookup`) are a noted
+  future enhancement — not yet scoped or started.
+- `assessment.html`'s Batch (Folder) mode (`asmBatchRun()`) calls this new
+  endpoint directly with every dropped file regardless of vendor, and
+  downloads the one resulting workbook. Vendor grouping/detection for
+  routing purposes is now entirely server-side; the old client-side
+  prefix-sniff-and-group-by-vendor step was removed as dead code once the
+  single combined endpoint made it unnecessary.
+
 ## Git / commit discipline
 
 - This repo had a week+ of finished-but-uncommitted work sitting in the

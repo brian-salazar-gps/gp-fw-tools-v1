@@ -69,6 +69,43 @@
     are always blank with an explanatory cell-comment caveat rather than
     guessed. Verified end-to-end against real customer sample configs for
     both vendors before this was committed.
+- **Mixed-vendor combined batch assessment.** New endpoint,
+  `POST /api/v1/batch/generate-combined-workbook`, accepts any mix of
+  Palo Alto, Panorama, Fortinet, and Cisco ASA config files in ONE upload
+  (e.g. a customer with both Palo and Fortinet firewalls) and returns ONE
+  combined `.xlsx` workbook for the whole batch — vendor is auto-detected
+  per file, no manual selection needed. This is in addition to, not a
+  replacement for, the existing per-vendor `/palo`, `/fortinet`, `/asa`
+  `/generate-workbook-batch` endpoints, which are unchanged and still
+  return a zip of one workbook per firewall of that one vendor.
+  - Tab layout: "Top 10 Findings", "In-Scope Inventory", and
+    "Data Caveats" are ONE shared tab each, combined across every vendor
+    in the batch. Everything else (Configuration, Filtering, Decryption,
+    Filtering Policy, Duplicate Objects) stays separate per vendor, with
+    vendor-prefixed tab names (e.g. "Palo - Filtering",
+    "Fortinet - Filtering Policy", "ASA - Duplicate Objects").
+  - In-Scope Inventory gained a leading "Vendor" column; vendors/configs
+    with no real device-group concept (Fortinet, ASA, standalone Palo)
+    render "N/A" there rather than leaving it blank. Fortinet's own
+    "Filtering Policy" tab had its "Device Group" column removed entirely
+    (Fortinet has no such concept at all).
+  - Panorama exports are fully supported: auto-split into per-device-group
+    units and folded into the shared tabs + Palo's per-vendor tabs,
+    grouped by device group — same pattern as a standalone Palo batch's
+    fleet-wide tabs.
+  - A partial batch (some files unrecognized or unparseable) still
+    produces a workbook covering the files that succeeded, with a
+    per-file summary of what was skipped and why.
+  - Software/CVE-EOL tab is intentionally out of scope for this first
+    version of the combined workbook. Real CVE/EOL lookups for Fortinet
+    and Cisco ASA (Palo Alto already has one) are a noted future
+    enhancement, not yet scoped.
+  - Batch (Folder) mode in the UI now calls this new endpoint and
+    downloads one combined workbook, instead of one zip per vendor
+    detected in the drop.
+  - Verified against real Fortinet, ASA, standalone Palo Alto, and a
+    real 32-device-group Panorama export, in several mixed combinations,
+    both directly and through the live HTTP endpoint, before committing.
 
 ---
 
