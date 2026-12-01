@@ -159,8 +159,9 @@
     <div class="card">
       <h2>Drop a Folder of Configs</h2>
       <p style="font-size:.85rem;color:#555;margin-bottom:14px;">
-        Drag an entire folder (e.g. an exported Panorama configs directory) — every Palo/Fortinet/ASA
-        config inside will be detected and assessed automatically. There is no per-file zone review in
+        Drag an entire folder (e.g. an exported Panorama configs directory) — every Palo/Panorama/Fortinet/ASA
+        config inside will be detected and assessed automatically, mixed vendors and all, and combined into
+        <strong>one</strong> assessment workbook for the whole batch. There is no per-file zone review in
         batch mode: WAN/untrusted zones are auto-detected by name
         (matches containing "untrust", "outside", "wan", "internet", "external", "extranet", or "public").
         Files that fail to parse are skipped and listed in the batch summary rather than stopping the run.
@@ -644,79 +645,54 @@ async function asmBatchRun() {
   document.getElementById('asm-batch-loader').classList.add('visible');
   document.getElementById('asm-batch-btn-row').style.display = 'none';
   document.getElementById('asm-batch-loader-msg').textContent =
-    `Assessing ${asmBatchFiles.length} config file(s)… this can take a while for large folders.`;
+    `Assessing ${asmBatchFiles.length} config file(s)… this can take a while for large/mixed-vendor batches.`;
 
-  // Group files by detected vendor (read a small prefix of each — mirrors
-  // asmSniffVendor, used client-side only to route to the right batch
-  // endpoint; the server independently validates each file too).
-  const groups = { palo: [], fortinet: [], asa: [], unknown: [] };
-  for (const file of asmBatchFiles) {
-    const prefix = await asmReadPrefix(file);
-    const detected = prefix === null ? null : asmSniffVendor(prefix);
-    (groups[detected] || groups.unknown).push(file);
-  }
-
-  const unknownCount = groups.unknown.length;
-  const resultBlobs = [];
-  const errors = [];
-
-  for (const vendor of ['palo', 'fortinet', 'asa']) {
-    const vendorFiles = groups[vendor];
-    if (vendorFiles.length === 0) continue;
-    document.getElementById('asm-batch-loader-msg').textContent =
-      `Assessing ${vendorFiles.length} ${({palo:'Palo Alto',fortinet:'Fortinet',asa:'Cisco ASA'})[vendor]} file(s)…`;
-    try {
-      const form = new FormData();
-      vendorFiles.forEach(f => form.append('files', f, f.name));
-      form.append('excluded_checks', JSON.stringify([]));
-      const res = await fetch(`/api/v1/${vendor}/generate-workbook-batch`, { method: 'POST', body: form });
-      if (!res.ok) {
-        errors.push(`${vendor}: batch request failed (HTTP ${res.status})`);
-        continue;
+  // One combined request for the whole batch, any mix of vendors — the
+  // server detects each file's vendor independently (same detection used
+  // by the per-vendor batch endpoints) and returns ONE combined workbook
+  // covering every file, instead of a zip per vendor.
+  let blob = null;
+  let errorMsg = null;
+  try {
+    const form = new FormData();
+    asmBatchFiles.forEach(f => form.append('files', f, f.name));
+    form.append('excluded_checks', JSON.stringify([]));
+    const res = await fetch('/api/v1/batch/generate-combined-workbook', { method: 'POST', body: form });
+    if (!res.ok) {
+      errorMsg = `Batch request failed (HTTP ${res.status})`;
+    } else {
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('json')) {
+        // Soft failure: every file was unreadable/unrecognized — server
+        // returns {"msg": ...} with HTTP 200 instead of a workbook.
+        const body = await res.json();
+        errorMsg = body.msg || 'Batch assessment failed for all files.';
+      } else {
+        blob = await res.blob();
       }
-      const blob = await res.blob();
-      resultBlobs.push({ vendor, blob });
-    } catch (e) {
-      errors.push(`${vendor}: ${e.message}`);
     }
+  } catch (e) {
+    errorMsg = e.message;
   }
 
   document.getElementById('asm-batch-loader').classList.remove('visible');
   document.getElementById('asm-batch-btn-row').style.display = 'grid';
 
-  if (resultBlobs.length === 0) {
-    alert('Batch assessment failed for all files:\n' + errors.join('\n'));
+  if (!blob) {
+    alert('Batch assessment failed:\n' + (errorMsg || 'Unknown error.'));
     return;
   }
 
-  // Each vendor produces its own zip (contains one .xlsx per firewall of
-  // that vendor, plus a batch_summary.txt). Download each.
-  resultBlobs.forEach(({ vendor, blob }) => {
-    const a = Object.assign(document.createElement('a'), {
-      href: URL.createObjectURL(blob),
-      download: `firewall_assessment_batch_${vendor}.zip`
-    });
-    document.body.appendChild(a); a.click(); a.remove();
-    URL.revokeObjectURL(a.href);
+  const a = Object.assign(document.createElement('a'), {
+    href: URL.createObjectURL(blob),
+    download: 'firewall_assessment_combined_batch.xlsx'
   });
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(a.href);
 
-  let msg = `Done. Downloaded ${resultBlobs.length} zip file(s) (one per vendor detected).`;
-  if (unknownCount > 0) {
-    msg += `\n\n${unknownCount} file(s) could not be identified as Palo Alto, Fortinet, or Cisco ASA and were skipped entirely (not included in any zip).`;
-  }
-  if (errors.length > 0) {
-    msg += `\n\nSome vendor groups failed:\n` + errors.join('\n');
-  }
-  alert(msg);
-}
-
-function asmReadPrefix(file) {
-  return new Promise(resolve => {
-    const reader = new FileReader();
-    reader.onload = e => resolve(e.target.result);
-    reader.onerror = () => resolve(null); // treat unreadable files as "unknown" rather than hanging
-    reader.readAsText(file.slice(0, 20480), 'utf-8');
-  });
+  alert('Done. Downloaded one combined workbook covering every file that could be assessed in this batch. ' +
+        'Any file that could not be read or identified as Palo Alto/Panorama, Fortinet, or Cisco ASA was ' +
+        'skipped — check the per-file summary on the server log if a file you expected is missing.');
 }
 
 function asmBatchReset() {
