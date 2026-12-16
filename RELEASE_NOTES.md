@@ -1,9 +1,26 @@
 # Release Notes
 
-## Unreleased — 2026-11-30
+## Unreleased — 2026-12-16
 
 ### Bug fixes
 
+- **Palo Alto — disabled filtering/decryption rules reported as enabled.**
+  `PaloConfiguration.parse_policy_rule()` has always correctly parsed
+  PAN-OS's `<disabled>yes</disabled>` convention into each rule's
+  `disabled` field, but nothing downstream ever read it: `PaloAuditSecurityPolicy`/
+  `PaloAuditDecryptionPolicy` had no "Disabled Rule Present" check at all
+  (unlike Fortinet's `FIL_V01_028` / ASA's `FIL_V01_015`), and the Filtering
+  Policy / Decryption Ruleset As Reviewed sheets had no Status/Enabled
+  column, so a disabled rule looked identical to an enabled one everywhere
+  in the report. Added `FIL_V01_022` ("Filtering Rule Is Disabled") and
+  `DEC_V01_013` ("Decryption Rule Is Disabled") checks, plus a "Status"
+  column (Enabled/Disabled) on both ruleset-as-reviewed sheets (single-file,
+  Panorama device-group, and combined batch variants). Checked Fortinet and
+  Cisco ASA for the same defect class — both already correctly flag/display
+  disabled rules (`FIL_V01_028`/`FIL_V01_015` + existing Status/Active
+  columns); no change needed there. Added a regression test against a
+  synthetic Palo XML fixture covering a rule with no `<disabled>` tag, an
+  explicit `<disabled>yes</disabled>`, and an explicit `<disabled>no</disabled>`.
 - **Fortinet — false "Disabled Rule Present" on every enabled policy.**
   FortiOS omits `set status enable` from policy exports entirely (enabled
   is the implicit default; only an explicit `set status disable` is

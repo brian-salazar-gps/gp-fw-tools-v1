@@ -70,5 +70,11 @@
         "severity": "medium",
         "summary": "SSL policy exemptions allow specific categories of websites or applications to bypass SSL decryption and inspection, providing secure and confidential communication for sensitive data exchanges. By exempting trusted and critical categories from decryption, organizations can ensure regulatory compliance, protect sensitive information, and prevent potential security risks associated with decryption of sensitive traffic.",
         "recommendation": "GuidePoint Security recommends implementing a global SSL policy exemption for sensitive categories such as government, finance, and other critical sectors in your Palo Alto Networks firewalls. This proactive measure ensures that encrypted traffic associated with trusted entities and sensitive data remains private and secure, exempting them from SSL decryption and inspection. By doing so, you maintain compliance with industry regulations, protect confidential information, and reduce the risk of data exposure. This best practice optimizes the firewall's performance, enhances user experience, and fortifies network security for critical sectors where secure communication is of paramount importance."
+    },
+    "DEC_V01_013": {
+        "title": "Decryption Rule Is Disabled",
+        "severity": "best practice",
+        "summary": "A disabled decryption rule can lead to security gaps and may result in unexpected traffic handling. Decryption rules are essential for controlling SSL/SSH inspection and enforcing security policies. When a decryption rule is disabled, it is not effective in decrypting the designated traffic flows, which can impact visibility into encrypted traffic.",
+        "recommendation": "To maintain consistent security and network control, it is recommended to review and enable decryption rules that are essential for your security policies. Ensure that decryption rules are properly configured and activated to enforce decryption and security measures effectively. Regularly audit and monitor decryption rules to align with your security requirements. Remove unused rules that are disabled."
     }
 }

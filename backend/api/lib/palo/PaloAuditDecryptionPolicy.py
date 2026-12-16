@@ -313,3 +313,14 @@ class PaloAuditDecryptionPolicy(PaloConfiguration):
             self.add_dec_finding(finding_id, rule, verification)
             return True
         return False
+
+    def DEC_V01_013(self, rule):
+        '''
+        Checks whether the decryption rule has been disabled. Same underlying field/bug class as
+        Security Policy's FIL_V01_022 - parse_policy_rule() is shared by both rule types.
+        '''
+        finding_id = 'DEC_V01_013'
+        if rule.get('disabled') == 'yes':
+            self.add_dec_finding(finding_id, rule, f"Configured Status: Disabled")
+            return True
+        return False

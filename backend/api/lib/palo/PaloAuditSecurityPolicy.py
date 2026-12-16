@@ -325,3 +325,18 @@ class PaloAuditSecurityPolicy(PaloConfiguration):
             self.add_fil_finding(finding_id, rule, verification)
             return True
         return False
+
+    def FIL_V01_022(self, rule):
+        '''
+        Checks whether the filtering rule has been disabled. PaloConfiguration.parse_policy_rule
+        parses this into rule['disabled'] ('yes' when <disabled>yes</disabled> is present, else
+        'no') but nothing previously consumed that field - disabled rules were parsed correctly
+        but never flagged, and the Filtering Policy sheet had no column showing a rule's
+        enabled/disabled state, so a disabled rule looked identical to an enabled one in the
+        report. Mirrors Fortinet's FIL_V01_028 / ASA's FIL_V01_015 ("Filtering Rule Is Disabled").
+        '''
+        finding_id = 'FIL_V01_022'
+        if rule.get('disabled') == 'yes':
+            self.add_fil_finding(finding_id, rule, f"Configured Status: Disabled")
+            return True
+        return False

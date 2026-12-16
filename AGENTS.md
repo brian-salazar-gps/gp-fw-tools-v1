@@ -40,6 +40,22 @@ backend runs on **port 8001** (Assessment) and **9001** (Sanitizer), not 8000.
   `backend/tests/test_fortinet_status_default.py` against the synthetic
   fixture `backend/tests/fixtures/fortinet_status_default.conf` — never
   commit real customer configs as fixtures, only synthetic ones.
+- **Palo Alto disabled rules used to be shown as enabled (fixed 2026-12-16).**
+  `PaloConfiguration.py::parse_policy_rule` has always parsed PAN-OS's
+  `<disabled>yes</disabled>`/absent-means-enabled convention correctly into
+  each rule's `disabled` field ('yes'/'no') — the bug was that nothing
+  downstream ever read it. Palo had no "Disabled Rule Present" check at all
+  (Fortinet has `FIL_V01_028`, ASA has `FIL_V01_015`), and the Filtering
+  Policy / Decryption Ruleset As Reviewed sheets had no Status column. Fixed
+  by adding `FIL_V01_022` (`PaloAuditSecurityPolicy.py`) and `DEC_V01_013`
+  (`PaloAuditDecryptionPolicy.py`), both checking `rule['disabled'] == 'yes'`
+  (don't invert this), plus a "Status" column on both sheets in
+  `PaloAssessmentWorkbookV2.py` (`FILTERING_RULE_COLUMNS`/
+  `DECRYPTION_RULE_COLUMNS` and their `_write_*_rule_row`/
+  `add_*_complete_ruleset_as_reviewed`/`add_combined_*_ruleset` methods —
+  column count and `merge_range` span grew by one for each sheet type).
+  Regression test: `backend/tests/test_palo_disabled_rule.py` against
+  synthetic fixture `backend/tests/fixtures/palo_disabled_rule.xml`.
 - `PaloConfiguration.py` has leftover debug `print()` statements
   ("Hostname was None", "Management address was none.", etc.) that fire on
   every Panorama parse missing those optional fields. Known, not yet

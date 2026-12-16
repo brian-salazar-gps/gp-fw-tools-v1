@@ -1339,7 +1339,7 @@ class PaloAssessmentWorkbookV2(AssessmentWorkbook):
     # (per-firewall) and add_combined_filtering_ruleset (fleet-wide, grouped by
     # device group) so both sheets stay in lockstep if a column is ever added.
     FILTERING_RULE_COLUMNS = [
-        ("Sev", 5), ("Name", 35), ("Findings", 75), ("Action", 10),
+        ("Sev", 5), ("Name", 35), ("Findings", 75), ("Action", 10), ("Status", 10),
         ("Source Zones", 25), ("Destination Zones", 25), ("Source Addresses", 35),
         ("Source Users", 35), ("Destination Addresses", 35), ("Categories", 15),
         ("Services", 15), ("Applications", 15), ("Profile Settings", 35),
@@ -1359,25 +1359,26 @@ class PaloAssessmentWorkbookV2(AssessmentWorkbook):
         ws.write(current_row, 2,
                  self.convert_finding_ids_to_titles(self.filtering_finding_data, rule['findings']), self.standard_format)
         ws.write(current_row, 3, str(rule['action']), self.standard_format)
-        ws.write(current_row, 4, ',\n'.join(rule['src_zones']), self.standard_format)
-        ws.write(current_row, 5, ',\n'.join(rule['dst_zones']), self.standard_format)
-        ws.write(current_row, 6, ',\n'.join(rule['src_addresses']), self.standard_format)
-        ws.write(current_row, 7, ',\n'.join(rule['src_users']), self.standard_format)
-        ws.write(current_row, 8, ',\n'.join(rule['dst_addresses']), self.standard_format)
-        ws.write(current_row, 9, ',\n'.join(rule['categories']), self.standard_format)
-        ws.write(current_row, 10, ',\n'.join(rule['services']), self.standard_format)
-        ws.write(current_row, 11, ',\n'.join(rule['application']), self.standard_format)
-        ws.write(current_row, 12, ',\n'.join(rule['profile_setting']), self.standard_format)
-        ws.write(current_row, 13, str(rule['log_setting'] or 'None'), self.standard_format)
-        ws.write(current_row, 14, str(rule['description']), self.standard_format)
-        ws.write(current_row, 15, str(rule.get('device_group') or ''), self.standard_format)
-        ws.write(current_row, 16, ',\n'.join(rule.get('applicable_firewalls') or []), self.standard_format)
+        ws.write(current_row, 4, 'Disabled' if rule.get('disabled') == 'yes' else 'Enabled', self.standard_format)
+        ws.write(current_row, 5, ',\n'.join(rule['src_zones']), self.standard_format)
+        ws.write(current_row, 6, ',\n'.join(rule['dst_zones']), self.standard_format)
+        ws.write(current_row, 7, ',\n'.join(rule['src_addresses']), self.standard_format)
+        ws.write(current_row, 8, ',\n'.join(rule['src_users']), self.standard_format)
+        ws.write(current_row, 9, ',\n'.join(rule['dst_addresses']), self.standard_format)
+        ws.write(current_row, 10, ',\n'.join(rule['categories']), self.standard_format)
+        ws.write(current_row, 11, ',\n'.join(rule['services']), self.standard_format)
+        ws.write(current_row, 12, ',\n'.join(rule['application']), self.standard_format)
+        ws.write(current_row, 13, ',\n'.join(rule['profile_setting']), self.standard_format)
+        ws.write(current_row, 14, str(rule['log_setting'] or 'None'), self.standard_format)
+        ws.write(current_row, 15, str(rule['description']), self.standard_format)
+        ws.write(current_row, 16, str(rule.get('device_group') or ''), self.standard_format)
+        ws.write(current_row, 17, ',\n'.join(rule.get('applicable_firewalls') or []), self.standard_format)
 
     def add_filtering_complete_ruleset_as_reviewed(self, rules, ws_name="Filtering Policy"):
         ws = self.initialize_worksheet(ws_name)
         ws.set_tab_color('#92CDDC')
         ws.merge_range(
-            0, 0, 0, 16, "Filtering Ruleset As Reviewed", self.title_format)  # Title
+            0, 0, 0, 17, "Filtering Ruleset As Reviewed", self.title_format)  # Title
         ws.set_row(0, 80)
         self._write_filtering_columns(ws)
 
@@ -1404,7 +1405,7 @@ class PaloAssessmentWorkbookV2(AssessmentWorkbook):
         ws = self.initialize_worksheet(ws_name)
         ws.set_tab_color('#92CDDC')
         ws.merge_range(
-            0, 0, 0, 16, "Filtering Ruleset As Reviewed - All Device Groups", self.title_format)
+            0, 0, 0, 17, "Filtering Ruleset As Reviewed - All Device Groups", self.title_format)
         ws.set_row(0, 80)
         self._write_filtering_columns(ws)
 
@@ -1419,7 +1420,7 @@ class PaloAssessmentWorkbookV2(AssessmentWorkbook):
 
         current_row = 2
         for dg in order:
-            ws.merge_range(current_row, 0, current_row, 16,
+            ws.merge_range(current_row, 0, current_row, 17,
                             f"Device Group: {dg}  ({len(groups[dg])} rule(s))", self.secondary_header_format)
             ws.set_row(current_row, 30)
             current_row += 1
@@ -1432,7 +1433,7 @@ class PaloAssessmentWorkbookV2(AssessmentWorkbook):
     # (per-firewall) and add_combined_decryption_ruleset (fleet-wide, grouped
     # by device group).
     DECRYPTION_RULE_COLUMNS = [
-        ("Sev", 5), ("Name", 35), ("Findings", 75), ("Action", 10),
+        ("Sev", 5), ("Name", 35), ("Findings", 75), ("Action", 10), ("Status", 10),
         ("Source Zones", 25), ("Destination Zones", 25), ("Source Addresses", 35),
         ("Source Users", 35), ("Destination Addresses", 35), ("Categories", 15),
         ("Services", 15), ("Log Settings", 25), ("Description", 70),
@@ -1451,23 +1452,24 @@ class PaloAssessmentWorkbookV2(AssessmentWorkbook):
         ws.write(current_row, 2,
                  self.convert_finding_ids_to_titles(self.decryption_finding_data, rule['findings']), self.standard_format)
         ws.write(current_row, 3, str(rule['action']), self.standard_format)
-        ws.write(current_row, 4, ',\n'.join(rule['src_zones']), self.standard_format)
-        ws.write(current_row, 5, ',\n'.join(rule['dst_zones']), self.standard_format)
-        ws.write(current_row, 6, ',\n'.join(rule['src_addresses']), self.standard_format)
-        ws.write(current_row, 7, ',\n'.join(rule['src_users']), self.standard_format)
-        ws.write(current_row, 8, ',\n'.join(rule['dst_addresses']), self.standard_format)
-        ws.write(current_row, 9, ',\n'.join(rule['categories']), self.standard_format)
-        ws.write(current_row, 10, ',\n'.join(rule['services']), self.standard_format)
-        ws.write(current_row, 11, str(rule['log_setting'] or None), self.standard_format)
-        ws.write(current_row, 12, str(rule['description']), self.standard_format)
-        ws.write(current_row, 13, str(rule.get('device_group') or ''), self.standard_format)
-        ws.write(current_row, 14, ',\n'.join(rule.get('applicable_firewalls') or []), self.standard_format)
+        ws.write(current_row, 4, 'Disabled' if rule.get('disabled') == 'yes' else 'Enabled', self.standard_format)
+        ws.write(current_row, 5, ',\n'.join(rule['src_zones']), self.standard_format)
+        ws.write(current_row, 6, ',\n'.join(rule['dst_zones']), self.standard_format)
+        ws.write(current_row, 7, ',\n'.join(rule['src_addresses']), self.standard_format)
+        ws.write(current_row, 8, ',\n'.join(rule['src_users']), self.standard_format)
+        ws.write(current_row, 9, ',\n'.join(rule['dst_addresses']), self.standard_format)
+        ws.write(current_row, 10, ',\n'.join(rule['categories']), self.standard_format)
+        ws.write(current_row, 11, ',\n'.join(rule['services']), self.standard_format)
+        ws.write(current_row, 12, str(rule['log_setting'] or None), self.standard_format)
+        ws.write(current_row, 13, str(rule['description']), self.standard_format)
+        ws.write(current_row, 14, str(rule.get('device_group') or ''), self.standard_format)
+        ws.write(current_row, 15, ',\n'.join(rule.get('applicable_firewalls') or []), self.standard_format)
 
     def add_decryption_complete_ruleset_as_reviewed(self, rules, ws_name="DEC Ruleset As Reviewed"):
         ws = self.initialize_worksheet(ws_name)
         ws.set_tab_color('#344DFB')
         ws.merge_range(
-            0, 0, 0, 14, "Decryption Ruleset As Reviewed", self.title_format)  # Title
+            0, 0, 0, 15, "Decryption Ruleset As Reviewed", self.title_format)  # Title
         ws.set_row(0, 80)
         self._write_decryption_columns(ws)
 
@@ -1491,7 +1493,7 @@ class PaloAssessmentWorkbookV2(AssessmentWorkbook):
         ws = self.initialize_worksheet(ws_name)
         ws.set_tab_color('#344DFB')
         ws.merge_range(
-            0, 0, 0, 14, "Decryption Ruleset As Reviewed - All Device Groups", self.title_format)
+            0, 0, 0, 15, "Decryption Ruleset As Reviewed - All Device Groups", self.title_format)
         ws.set_row(0, 80)
         self._write_decryption_columns(ws)
 
@@ -1506,7 +1508,7 @@ class PaloAssessmentWorkbookV2(AssessmentWorkbook):
 
         current_row = 2
         for dg in order:
-            ws.merge_range(current_row, 0, current_row, 14,
+            ws.merge_range(current_row, 0, current_row, 15,
                             f"Device Group: {dg}  ({len(groups[dg])} rule(s))", self.secondary_header_format)
             ws.set_row(current_row, 30)
             current_row += 1
